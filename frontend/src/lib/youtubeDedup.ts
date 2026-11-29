@@ -64,10 +64,23 @@ export function findMatchingChannelVideo(
 ): ChannelVideoItem | null {
   const target = normalizeVideoTitle(candidateTitle);
   if (!target) return null;
+  const targetTokens = new Set(target.split(' ').filter((w) => w.length >= 3));
+
   return (
     channelVideos.find((v) => {
       const existing = normalizeVideoTitle(v.title);
-      return existing === target || (target.length > 12 && existing.includes(target));
+      if (existing === target || (target.length > 12 && existing.includes(target))) {
+        return true;
+      }
+      if (targetTokens.size >= 3) {
+        const existingTokens = new Set(existing.split(' ').filter((w) => w.length >= 3));
+        let overlap = 0;
+        targetTokens.forEach((t) => {
+          if (existingTokens.has(t)) overlap++;
+        });
+        if (overlap / targetTokens.size >= 0.6) return true;
+      }
+      return false;
     }) || null
   );
 }
