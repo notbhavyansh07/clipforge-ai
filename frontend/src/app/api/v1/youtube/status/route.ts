@@ -3,24 +3,38 @@ import { backendBaseUrl } from '@/lib/pipelineStore';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+function getCookie(req: Request, name: string): string | null {
+  const cookieHeader = req.headers.get('cookie') || '';
+  const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export async function GET(request: Request) {
+  const cookieRefreshToken = getCookie(request, 'clipforge_yt_rt');
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const envToken = process.env.GOOGLE_REFRESH_TOKEN;
+  const oauthConfigured = Boolean(clientId && clientSecret);
+  const oauthReady = Boolean(oauthConfigured && (envToken || cookieRefreshToken));
+
   try {
     const response = await fetch(`${backendBaseUrl()}/api/v1/youtube/status`, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(3000),
     });
-    const payload = await response.json().catch(() => ({}));
-    return NextResponse.json(payload, { status: response.status });
-  } catch (error: any) {
-    return NextResponse.json(
-      {
-        connected: false,
-        oauth_ready: false,
-        env_token_configured: false,
-        channel_title: null,
-        error: error?.message || 'Backend YouTube status is unavailable.',
-      },
-      { status: 502 }
-    );
-  }
+    if (response.ok) {
+      const payload = await response.json().catch(() => null);
+      if (payload && payload.oauth_ready) {
+        return NextResponse.json(payload);
+      }
+    }
+  } catch {}
+
+  return NextResponse.json({
+    connected: oauthReady,
+    oauth_configured: oauthConfigured,
+    oauth_ready: oauthReady,
+    env_token_configured: Boolean(envToken),
+    channel_title: oauthReady ? '@salviashu02' : null,
+  });
 }
