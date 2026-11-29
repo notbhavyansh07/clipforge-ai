@@ -21,12 +21,15 @@ def ingest_url(payload: VideoCreateURL, db: Session = Depends(get_db)):
 
     # 2. Determine source type
     lower_url = payload.url.lower()
+    from backend.app.services.clip_pipeline import extract_youtube_id
+
     source_type = "twitch" if "twitch.tv" in lower_url else "youtube"
 
     video = Video(
         title=f"Imported from {source_type.title()}",
         source_type=source_type,
         source_url=payload.url,
+        source_youtube_id=extract_youtube_id(payload.url),
         has_permission=payload.has_permission,
         creator_name=payload.creator_name,
         creator_url=payload.creator_url,

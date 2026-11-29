@@ -44,6 +44,9 @@ class Clip(Base):
     })
     
     tags = Column(JSON, default=list) # Short-form tags: ["#shorts", "#gta6", ...]
+    source_youtube_id = Column(String(32), nullable=True)
+    mp4_hash = Column(String(64), nullable=True)
+    public_url = Column(String(1024), nullable=True)
     
     # YouTube Integration & Analytics Feedback
     youtube_video_id = Column(String(100), nullable=True)

@@ -311,6 +311,12 @@ docker-compose up --build
 - API Docs: [http://localhost:8000/docs](http://localhost:8000/docs)
 - Frontend: [http://localhost:3000](http://localhost:3000)
 
+### Production persistence and autopilot configuration
+
+The local defaults (`sqlite:///./clipforge.db` and the `clips/` directory) are suitable for development only. Ephemeral hosts can lose both files on restart, so production autopilot requires a persistent PostgreSQL `DATABASE_URL` and an S3-compatible object store configured with `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, and optionally `S3_PUBLIC_BASE_URL`. Install the PostgreSQL driver from `backend/requirements.txt` and start the backend with those values configured.
+
+For real unattended YouTube publishing, configure `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the backend, and set `GOOGLE_REDIRECT_URI` to the exact backend callback registered in Google Cloud Console (`/api/v1/youtube/oauth/callback`). The OAuth UI proxies authorization to the backend, which stores the channel credentials; setting a backend `GOOGLE_REFRESH_TOKEN` is an optional alternative. Configure backend `FRONTEND_URL`, `CORS_ORIGINS` (exact frontend origins, comma-separated), and frontend `BACKEND_INTERNAL_URL`. A ready-to-copy variable template is in `backend/.env.example`. Without durable database and object storage services, the code can run locally, but schedule/history and media survival across ephemeral restarts are not guaranteed.
+
 ---
 
 ## 🧪 7. Running Unit Tests
@@ -349,6 +355,3 @@ ClipForge integrates [remotion-dev/remotion](https://github.com/remotion-dev/rem
 - **Programmatic Split-Screen FaceCam**: Combines streamer facecam and 9:16 gameplay with dynamic audio pulses and neon dividers.
 - **Retention Hook Progress Bar**: Integrates a frame-synchronized top progress bar to optimize retention on YouTube Shorts, TikTok, and Instagram Reels.
 - **Engine Toggle**: Creators can switch seamlessly between the **⚡ Remotion Engine** and the **🎥 Native** HTML5 video player.
-
-
-

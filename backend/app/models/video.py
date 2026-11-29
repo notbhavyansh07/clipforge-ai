@@ -11,6 +11,7 @@ class Video(Base):
     title = Column(String(255), nullable=False)
     source_type = Column(String(50), nullable=False) # 'upload', 'youtube', 'twitch', 'livestream'
     source_url = Column(String(1024), nullable=True)
+    source_youtube_id = Column(String(32), nullable=True)
     file_path = Column(String(1024), nullable=True)
     duration = Column(Float, default=0.0)
     fps = Column(Float, default=30.0)

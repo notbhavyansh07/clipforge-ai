@@ -12,6 +12,7 @@ try:
             "backend.app.tasks.analysis_tasks",
             "backend.app.tasks.render_tasks",
             "backend.app.tasks.live_tasks",
+            "backend.app.tasks.clip_pipeline_tasks",
         ]
     )
     celery_app.conf.update(

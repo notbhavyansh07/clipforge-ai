@@ -14,6 +14,19 @@ function extractYouTubeId(url: string): string | null {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    try {
+      const { backendBaseUrl } = await import('@/lib/pipelineStore');
+      const backend = await fetch(`${backendBaseUrl()}/api/v1/videos/ingest/url`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (backend.ok) {
+        return NextResponse.json(await backend.json());
+      }
+    } catch {}
+
     const {
       url = '',
       has_permission = true,

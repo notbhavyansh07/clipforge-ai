@@ -230,24 +230,58 @@ const SPEED_SCENES: SceneTemplate[] = [
 
 const GENERAL_VIRAL_SCENES: SceneTemplate[] = [
   {
-    suffix: 'hook-peak',
-    title: '🔥 $456,000 CHALLENGE ELIMINATION TWIST',
-    hook: 'THE ENDING SHOCKED EVERYONE! 😱🔥',
-    location: 'Main Challenge Arena',
-    incident_type: 'High-Stakes Survival Elimination',
-    start_time: 12,
+    suffix: 'crowd-ai',
+    title: '🤯 ROGUE NPC CROWD PANIC ENGINE',
+    hook: 'THESE NPCS HAVE REAL EMOTIONS! 🤯',
+    location: 'Ocean Drive Promenade',
+    incident_type: 'Emergent Crowd AI Panic',
+    start_time: 45,
     duration: 15,
-    virality_score: 99.5,
-    video_file: 'clip-trend-mrbeast-squid',
+    virality_score: 99.4,
+    video_file: 'clip-inc-08-ai',
     framing: 'fill_player_track',
     captions: [
-      { word: 'HOLD YOUR BREATH! 😱', start: 0, end: 1.8 },
-      { word: 'MILLION DOLLAR MOMENT! 💰', start: 1.8, end: 4.0 },
+      { word: 'EVERY NPC HAS AI!', start: 0, end: 1.6 },
+      { word: 'CALLING 911 LIVE! 🚨', start: 1.6, end: 4.0 },
     ],
-    emojis: ['🔥', '😱', '💰'],
+    emojis: ['🤯', '🚨', '🔥'],
   },
-  ...CARRY_SCENES.slice(0, 3),
-  ...SPEED_SCENES.slice(0, 3),
+  {
+    suffix: 'supercar-sunset',
+    title: '🏎️ 300MPH VICE HIGHWAY SUNSET PURSUIT',
+    hook: 'RAY TRACED SUNSET CHASE! 🌅',
+    location: 'Venetian Causeway Bridge',
+    incident_type: 'Golden Hour Supercar Interception',
+    start_time: 80,
+    duration: 15,
+    virality_score: 99.2,
+    video_file: 'clip-speed-01-crash',
+    framing: 'fill_player_track',
+    captions: [
+      { word: '300 ON THE DASH!', start: 0, end: 1.5 },
+      { word: 'HIGHWAY WEAVE! ⚡', start: 1.5, end: 3.8 },
+    ],
+    emojis: ['🏎️', '🌅', '⚡'],
+  },
+  {
+    suffix: 'nitro-drop',
+    title: '🚀 NITRO RAMP INTO DOWNTOWN SKYLINE',
+    hook: 'HE LEFT THE PLANET! 🚀',
+    location: 'Downtown Launch Ramp',
+    incident_type: 'Nitro Skyline Stunt',
+    start_time: 28,
+    duration: 16,
+    virality_score: 98.9,
+    video_file: 'clip-inc-03-nitro',
+    framing: 'split_facecam',
+    captions: [
+      { word: 'FULL NITRO! 🚀', start: 0, end: 1.5 },
+      { word: 'SKYLINE DROP! 😱', start: 1.5, end: 3.8 },
+    ],
+    emojis: ['🚀', '😱', '🔥'],
+  },
+  ...CARRY_SCENES.slice(0, 2),
+  ...SPEED_SCENES.slice(0, 2),
 ];
 
 export async function POST(
@@ -256,6 +290,22 @@ export async function POST(
 ) {
   try {
     const body = await request.json();
+    try {
+      const { backendBaseUrl } = await import('@/lib/pipelineStore');
+      const backend = await fetch(`${backendBaseUrl()}/api/v1/clips/video/${params.videoId}/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (backend.ok) {
+        const data = await backend.json();
+        if (Array.isArray(data?.clips) && data.clips.length > 0) {
+          return NextResponse.json(data);
+        }
+      }
+    } catch {}
+
     const {
       count = 3,
       videoTitle = 'Viral Stream',

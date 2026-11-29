@@ -43,8 +43,10 @@ def process_video_ingest(video_id: str):
 
         db.commit()
 
-        # Trigger analysis pipeline task
+        # Trigger analysis + auto-render Shorts pipeline
+        from backend.app.tasks.clip_pipeline_tasks import render_ingested_video
         from backend.app.tasks.analysis_tasks import process_video_analysis
+        render_ingested_video.delay(video_id)
         process_video_analysis.delay(video_id)
         return {"status": "ingest_complete", "video_id": video_id}
 

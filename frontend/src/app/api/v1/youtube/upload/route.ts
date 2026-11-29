@@ -1,11 +1,9 @@
 import { NextResponse } from 'next/server';
 import { INITIAL_CLIPS } from '@/lib/seedData';
-import { getRecentChannelVideos, findMatchingChannelVideo } from '@/lib/youtubeDedup';
+import { getRecentChannelVideos, findMatchingChannelVideo, normalizeVideoTitle } from '@/lib/youtubeDedup';
+import { appendHistory, backendBaseUrl, getClipUpload, markClipUploaded } from '@/lib/pipelineStore';
 import fs from 'fs';
 import path from 'path';
-
-// Track uploaded clip files in server memory to prevent duplicate uploads to channel
-const uploadedClips = new Map<string, { ytId: string; timestamp: number }>();
 
 function getCookie(req: Request, name: string): string | null {
   const cookieHeader = req.headers.get('cookie') || '';
@@ -170,6 +168,19 @@ export async function POST(request: Request) {
     const clipIndex = INITIAL_CLIPS.findIndex((c) => c.id === clip_id);
     const existing = clipIndex !== -1 ? INITIAL_CLIPS[clipIndex] : null;
 
+    // Trend-digest clips are stored by the backend, not in the legacy seed/static asset list.
+    // Delegate those publishes to the backend so it can read the persisted clip and rendered file.
+    if (!existing) {
+      const backendResponse = await fetch(`${backendBaseUrl()}/api/v1/youtube/upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(60000),
+      });
+      const backendPayload = await backendResponse.json().catch(() => ({}));
+      return NextResponse.json(backendPayload, { status: backendResponse.status });
+    }
+
     const fileInfo = findClipFile(clip_id, existing?.output_path);
     const fileName = fileInfo ? fileInfo.fileName : `${clip_id}.mp4`;
     const appUrl =
@@ -202,9 +213,9 @@ export async function POST(request: Request) {
 
     // Server-side deduplication check: If this exact clip file was uploaded recently, return existing ID
     const dedupKey = fileInfo?.fullPath || clip_id;
-    if (uploadedClips.has(dedupKey)) {
-      const existingUpload = uploadedClips.get(dedupKey)!;
-      ytId = existingUpload.ytId;
+    const persistedUpload = getClipUpload(dedupKey);
+    if (persistedUpload) {
+      ytId = persistedUpload.ytId;
       ytSuccess = true;
       uploadedToChannel = true;
     }
@@ -227,13 +238,19 @@ export async function POST(request: Request) {
             ytId = duplicateOnChannel.videoId;
             ytSuccess = true;
             uploadedToChannel = true;
-            uploadedClips.set(dedupKey, { ytId, timestamp: Date.now() });
+            markClipUploaded(dedupKey, { ytId, timestamp: Date.now(), title: finalTitle, clipId: clip_id });
           } else {
             ytId = await uploadToYouTube(fileInfo.fullPath, finalTitle, description, tags, cookieRefreshToken);
             ytSuccess = true;
             uploadedToChannel = true;
             if (ytId) {
-              uploadedClips.set(dedupKey, { ytId, timestamp: Date.now() });
+              markClipUploaded(dedupKey, { ytId, timestamp: Date.now(), title: finalTitle, clipId: clip_id });
+              appendHistory({
+                clip_id,
+                normalized_title: normalizeVideoTitle(finalTitle),
+                output_path: fileInfo.fullPath,
+                uploaded_youtube_id: ytId,
+              });
             }
           }
         } catch (err: any) {

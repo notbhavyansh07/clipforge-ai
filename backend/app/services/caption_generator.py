@@ -37,7 +37,7 @@ class CaptionGeneratorService:
             primary_col = "&H00FFFFFF"     # White
             highlight_col = "&H0000FF00"   # Neon Electric Green
             outline_col = "&H00000000"     # Pure Black 3D stroke
-        elif style_preset == "minimal_white":
+        elif style_preset in ("minimal", "minimal_white"):
             primary_col = "&H00E0E0E0"
             highlight_col = "&H0000F0FF"   # Cyan
             outline_col = "&H00000000"

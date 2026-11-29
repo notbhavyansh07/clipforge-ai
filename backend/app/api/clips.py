@@ -20,6 +20,63 @@ router = APIRouter(prefix="/clips", tags=["Clips"])
 class FindMomentRequest(BaseModel):
     query: str
 
+class GenerateClipsRequest(BaseModel):
+    count: int = 4
+    videoTitle: Optional[str] = None
+    creatorName: Optional[str] = None
+    prompt: Optional[str] = None
+
+@router.post("/video/{video_id}/generate")
+def generate_clips_for_video(
+    video_id: str,
+    payload: GenerateClipsRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db)
+):
+    """Download (if needed), detect peaks, and render 9:16 Shorts on the backend."""
+    from backend.app.services.clip_pipeline import ClipPipelineService
+
+    video = db.query(Video).filter(Video.id == video_id).first()
+    if not video:
+        raise HTTPException(status_code=404, detail="Video not found")
+
+    def run_pipeline():
+        try:
+            if video.source_url and (not video.file_path or not os.path.exists(video.file_path)):
+                ClipPipelineService.ingest_and_clip_url(
+                    db,
+                    video.source_url,
+                    has_permission=bool(video.has_permission),
+                    creator_name=payload.creatorName or video.creator_name,
+                    video=video,
+                    max_clips=payload.count,
+                )
+            else:
+                ClipPipelineService.analyze_and_render(db, video, max_clips=payload.count)
+        except Exception as exc:
+            print(f"[GenerateClips] {exc}")
+
+    existing = (
+        db.query(Clip)
+        .filter(Clip.video_id == video_id, Clip.status.in_(["rendered", "rendering", "candidate"]))
+        .order_by(Clip.virality_score.desc())
+        .limit(payload.count)
+        .all()
+    )
+    if video.file_path and os.path.exists(video.file_path) and not existing:
+        clips = ClipPipelineService.analyze_and_render(db, video, max_clips=payload.count)
+        return {"success": True, "count": len(clips), "clips": clips, "quality": "1080x1920 60FPS"}
+
+    background_tasks.add_task(run_pipeline)
+    return {
+        "success": True,
+        "count": len(existing),
+        "clips": existing,
+        "queued": True,
+        "quality": "1080x1920 60FPS",
+    }
+
+
 @router.get("/video/{video_id}", response_model=List[ClipBase])
 def get_clips_for_video(video_id: str, db: Session = Depends(get_db)):
     clips = db.query(Clip).filter(Clip.video_id == video_id).order_by(Clip.virality_score.desc()).all()

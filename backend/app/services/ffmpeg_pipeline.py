@@ -36,7 +36,7 @@ class FFmpegPipelineService:
         - EBU R128 loudness normalization
         """
         bin_path = ffmpeg_bin or settings.FFMPEG_PATH
-        duration = max(0.5, end_time - start_time)
+        duration = min(59.0, max(0.5, end_time - start_time))
         os.makedirs(os.path.dirname(output_clip_path), exist_ok=True)
 
         w = crop_w or 608

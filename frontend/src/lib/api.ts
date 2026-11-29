@@ -170,10 +170,7 @@ export const api = {
     const customLocal = localVideos.filter((v) => !initIds.has(v.id));
 
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(`${BASE_URL}/videos`, { signal: controller.signal });
-      clearTimeout(timeoutId);
+      const res = await fetch(`${BASE_URL}/videos`, { signal: AbortSignal.timeout(1400) });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
@@ -417,14 +414,15 @@ export const api = {
         { id_suffix: 'heist', title: '💎 $100M CASINO VAULT ALARM ESCAPE', hook: 'CASINO ALARM BAJ GAYA BHAI! 🚨', file: 'clip-inc-09-heist', start: 142, loc: 'Diamond Casino Vault' },
       ],
       trending: [
-        { id_suffix: 'squid', title: '🔴 $456,000 SQUID GAME ELIMINATION!', hook: '456 PEOPLE COMPETING FOR $456,000! 💰', file: 'clip-trend-mrbeast-squid', start: 10, loc: 'Giant Doll Arena' },
-        { id_suffix: 'mrbeast2', title: '💰 FINAL $456K CASH PIGGY BANK DROP', hook: 'LITERAL MILLIONS DROPPING! 💵', file: 'clip-trend-mrbeast-squid', start: 85, loc: 'Glass Piggy Bank Ceiling' },
-        { id_suffix: 'viral', title: '🔥 MOST VIRAL INTERNET MOMENT', hook: 'THE ENDING SHOCKED EVERYONE! 😱🔥', file: 'clip-trend-01-mrbeast', start: 12, loc: 'Main Challenge Arena' },
+        { id_suffix: 'crowd', title: '🤯 ROGUE NPC CROWD PANIC ENGINE', hook: 'THESE NPCS HAVE REAL EMOTIONS! 🤯', file: 'clip-inc-08-ai', start: 45, loc: 'Ocean Drive Promenade' },
+        { id_suffix: 'supercar', title: '🏎️ 300MPH VICE HIGHWAY SUNSET PURSUIT', hook: 'RAY TRACED SUNSET CHASE! 🌅', file: 'clip-speed-01-crash', start: 80, loc: 'Venetian Causeway' },
+        { id_suffix: 'nitro', title: '🚀 NITRO RAMP INTO DOWNTOWN SKYLINE', hook: 'HE LEFT THE PLANET! 🚀', file: 'clip-inc-03-nitro', start: 28, loc: 'Downtown Launch Ramp' },
+        { id_suffix: 'yacht', title: '🛥️ MIDNIGHT YACHT RAID GONE WRONG', hook: 'THE WHOLE CREW JUMPED SHIP! 💎', file: 'clip-inc-14-yacht', start: 18, loc: 'Vice Harbor Yacht' },
       ],
       general: [
         { id_suffix: 'viral1', title: '🔥 INSANE VIRAL GAMING MOMENT', hook: 'YOU WON\'T BELIEVE THIS! 😱', file: 'clip-inc-11-stunt', start: 74, loc: 'Gaming Arena' },
         { id_suffix: 'viral2', title: '⚡ EPIC STREAMER REACTION PEAK', hook: 'WAIT TILL THE END! 💀', file: 'clip-speed-robotdog', start: 5, loc: 'Stream Studio' },
-        { id_suffix: 'viral3', title: '💎 TOP VIRAL CLIP OF THE STREAM', hook: 'CHAT WENT ABSOLUTELY INSANE! 🔥', file: 'clip-trend-mrbeast-squid', start: 35, loc: 'Viral Moment Zone' },
+        { id_suffix: 'viral3', title: '💎 CASINO VAULT ALARM ESCAPE', hook: 'CHAT WENT ABSOLUTELY INSANE! 🔥', file: 'clip-inc-09-heist', start: 142, loc: 'Diamond Casino Vault' },
       ],
     };
 
@@ -741,71 +739,44 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.youtube?.uploaded_to_channel && data.youtube_video_id) {
-          const allClips = getStoredClips();
-          const idx = allClips.findIndex((c) => c.id === payload.clip_id);
-          if (idx !== -1) {
-            allClips[idx].status = 'published';
-            allClips[idx].youtube_video_id = data.youtube_video_id;
-            if (data.instagram_url) allClips[idx].instagram_url = data.instagram_url;
-            saveStoredClips(allClips);
-          }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || data.error || `YouTube publish failed (${res.status})`);
+
+      const videoId = data.video_id || data.youtube_video_id || data.youtube?.video_id || null;
+      const videoUrl = data.video_url || data.youtube_url || data.youtube?.url || (videoId ? `https://youtube.com/shorts/${videoId}` : null);
+      const uploaded = Boolean(videoId);
+      const result = {
+        ...data,
+        success: uploaded,
+        preview_only: !uploaded,
+        message: uploaded ? data.message : (data.message || 'No YouTube video ID was returned; this clip was not marked published.'),
+        video_id: videoId,
+        video_url: videoUrl,
+        youtube_video_id: videoId,
+        youtube_url: videoUrl,
+        youtube: { ...(data.youtube || {}), success: uploaded, uploaded_to_channel: uploaded, video_id: videoId, url: videoUrl, preview_only: !uploaded },
+      };
+
+      if (uploaded) {
+        const allClips = getStoredClips();
+        const idx = allClips.findIndex((c) => c.id === payload.clip_id);
+        if (idx !== -1) {
+          allClips[idx].status = 'published';
+          allClips[idx].youtube_video_id = videoId;
+          saveStoredClips(allClips);
         }
-        return data;
       }
-    } catch {}
-
-    const allClips = getStoredClips();
-    const idx = allClips.findIndex((c) => c.id === payload.clip_id);
-    const KNOWN_LIVE_IDS: Record<string, string> = {
-      'clip-speed-01-crash': '9HCuh7AmGzQ',
-      'clip-speed-02-drift': 'oYIBdgQEjq0',
-      'clip-speed-03-barrier': 'JigGsq0q5iY',
-      'clip-speed-04-rage': 'ghZdV6UuanU',
-      'clip-speed-05-jumpscare': 'x9QuUyucZjY',
-      'clip-inc-04-crash': 'YqlbuN5v-tg',
-      'clip-inc-11-stunt': 'YqlbuN5v-tg',
-      'clip-inc-06-freakout': 'IDChCwdIHFM',
-      'clip-speed-robotdog': '1wzzrOvl_Jg',
-      'clip-trend-mrbeast-squid': 'dnbLdUyozKM',
-      'clip-tomorrow-carry-heist': 'mZFaBmKB7qY',
-      'clip-tomorrow-speed-ronaldo': 'friwdO_FIb0',
-      'clip-tomorrow-trend-yacht': 'sHpEqeSByPI',
-    };
-    const defaultYtId = KNOWN_LIVE_IDS[payload.clip_id] || '9HCuh7AmGzQ';
-    const igUrl = 'https://www.instagram.com/reels/create';
-
-    if (idx !== -1) {
-      allClips[idx].status = 'published';
-      if (!allClips[idx].youtube_video_id || allClips[idx].youtube_video_id.startsWith('CF_')) {
-        allClips[idx].youtube_video_id = defaultYtId;
-      }
-      allClips[idx].instagram_url = igUrl;
-      saveStoredClips(allClips);
+      return result;
+    } catch (error: any) {
+      return {
+        success: false,
+        preview_only: true,
+        message: error?.message || 'YouTube upload could not be confirmed; no clip was marked published.',
+        youtube: { success: false, uploaded_to_channel: false, preview_only: true, video_id: null, error: error?.message },
+        youtube_video_id: null,
+        youtube_url: null,
+      };
     }
-    const ytId =
-      idx !== -1 && allClips[idx].youtube_video_id && !allClips[idx].youtube_video_id.startsWith('CF_')
-        ? allClips[idx].youtube_video_id
-        : defaultYtId;
-    return {
-      success: true,
-      message: 'Published to YouTube Shorts & Instagram Reels!',
-      youtube_video_id: ytId,
-      youtube_url: `https://youtube.com/shorts/${ytId}`,
-      instagram_url: igUrl,
-      youtube: {
-        success: true,
-        video_id: ytId,
-        url: `https://youtube.com/shorts/${ytId}`,
-      },
-      instagram: {
-        success: true,
-        url: igUrl,
-        caption: `${payload.title || ''}\n\n${payload.description || ''}`,
-      },
-    };
   },
 
   // 🤖 3-Slot Daily Autonomous Peak Viral Upload Pipeline
@@ -851,14 +822,32 @@ export const api = {
     }
   },
 
-  async getAutopilotStatus(autoExecuteDue: boolean = true): Promise<any> {
+  async getTrendDigest(): Promise<any> {
+    try {
+      const res = await fetch(`${BASE_URL}/trends/digest`, {
+        signal: AbortSignal.timeout(4500),
+        cache: 'no-store',
+      });
+      if (res.ok) return await res.json();
+    } catch {}
+    return { success: false, clips: [] };
+  },
+
+  async getAutopilotStatus(_autoExecuteDue: boolean = false): Promise<any> {
     const allClips = getStoredClips();
-    const [ytStatus, channelData] = await Promise.all([
+    const [ytStatus, channelData, digestResponse, scheduleResponse] = await Promise.all([
       this.getYouTubeStatus(),
       fetch(`${BASE_URL}/youtube/channel-videos`, { signal: AbortSignal.timeout(3500) })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
+      fetch(`${BASE_URL}/trends/digest`, { signal: AbortSignal.timeout(4500), cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch(`${BASE_URL}/youtube/autopilot/schedule`, { signal: AbortSignal.timeout(4500), cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
     ]);
+    const digest = digestResponse;
     const channelTitle = ytStatus.channel_title || '@salviashu02';
     const uploadedNormTitles: string[] = Array.isArray(channelData?.normalized_titles)
       ? channelData.normalized_titles
@@ -883,8 +872,29 @@ export const api = {
     const { ist, todayISO, tomorrowISO, todayLabel, tomorrowLabel, istTime24 } = this._getISTParts();
     const dayIndex = Math.floor(ist.getTime() / 86400000);
 
+    const digestClips: Clip[] = (digest?.clips || []).map((item: any) => ({
+      id: item.clip_id || item.id,
+      video_id: item.video_id || 'vid-trending-daily-viral',
+      title: item.title,
+      hook_text: item.hook_text,
+      description: item.description,
+      start_time: 0,
+      end_time: item.duration || 15,
+      duration: item.duration || 15,
+      virality_score: item.virality_score || 90,
+      virality_reason: item.virality_reason,
+      status: item.status || 'rendered',
+      output_path: item.output_path || item.preview_mp4_url,
+      thumbnail_path: item.thumbnail,
+      location: item.source_creator,
+      tags: ['#Shorts', '#Viral'],
+    }));
+
     const findClipById = (id: string) =>
-      allClips.find((c) => c.id === id) || INITIAL_CLIPS.find((c) => c.id === id) || null;
+      digestClips.find((c) => c.id === id) ||
+      allClips.find((c) => c.id === id) ||
+      INITIAL_CLIPS.find((c) => c.id === id) ||
+      null;
 
     const pickTodayAndTomorrow = (poolIds: string[]) => {
       const len = poolIds.length;
@@ -930,12 +940,19 @@ export const api = {
     ]);
 
     const { todayClip: todayTrend, tomorrowClip: tomorrowTrend } = pickTodayAndTomorrow([
-      'clip-trend-mrbeast-squid',
-      'clip-trend-01-mrbeast',
+      ...digestClips.map((c) => c.id),
+      'clip-trend-02-crowd',
+      'clip-trend-03-supercar',
+      'clip-inc-03-nitro',
+      'clip-inc-05-map',
+      'clip-inc-14-yacht',
+      'clip-inc-01-reveal',
       'clip-tomorrow-trend-yacht',
+      'clip-trend-01-mrbeast',
+      'clip-trend-mrbeast-squid',
     ]);
 
-    const slots = [
+    let slots = [
       {
         slot_number: 1 as const,
         target_time_label: '1:30 PM IST (Lunch Break Surge)',
@@ -977,57 +994,37 @@ export const api = {
       },
     ];
 
-    // Autonomous Daemon Check: Auto-publish due scheduled slots ONLY when real YouTube OAuth is authorized
-    // Prevent bulk uploads: check per-slot deduplication and publish at most ONE due slot per cycle
-    if (autoExecuteDue && ytStatus?.oauth_ready && typeof window !== 'undefined') {
-      let didAutoPublish = false;
-      for (const slot of slots) {
-        const slotDedupeKey = `clipforge_uploaded_${todayISO}_slot_${slot.slot_number}`;
-        const alreadyUploadedLocally = localStorage.getItem(slotDedupeKey);
-
-        if (
-          slot.clip &&
-          slot.status !== 'published' &&
-          !alreadyUploadedLocally &&
-          istTime24 >= slot.target_time_ist
-        ) {
-          try {
-            const res = await this.publishToYouTube({
-              clip_id: slot.clip.id,
-              title: slot.clip.title,
-              description: slot.clip.description,
-              include_attribution: true,
-              platforms: ['youtube'],
-            });
-            if (res.youtube?.uploaded_to_channel && res.youtube_video_id) {
-              slot.status = 'published';
-              slot.youtube_video_id = res.youtube_video_id;
-              slot.youtube_url = res.youtube_url;
-              if (slot.clip) {
-                slot.clip.status = 'published';
-                slot.clip.youtube_video_id = res.youtube_video_id;
-              }
-              localStorage.setItem(slotDedupeKey, res.youtube_video_id);
-              this._appendAutopilotLog({
-                slot: slot.slot_number,
-                creator: slot.creator_name,
-                title: slot.clip.title,
-                message: `Auto-uploaded to @salviashu02 (peak window ${slot.target_time_ist} IST)`,
-                youtube_url: slot.youtube_url,
-              });
-              didAutoPublish = true;
-              // Break after uploading 1 due slot to prevent rapid-fire bulk uploads
-              break;
-            }
-          } catch {}
-        }
-      }
-      if (didAutoPublish) {
-        localStorage.setItem('clipforge_last_autopilot_cycle', new Date().toISOString());
-      }
+    const backendSchedule = scheduleResponse?.slots && scheduleResponse?.tomorrow_slots
+      ? scheduleResponse
+      : scheduleResponse?.schedule?.slots && scheduleResponse?.schedule?.tomorrow_slots
+        ? scheduleResponse.schedule
+        : null;
+    const normalizeBackendSlot = (item: any) => {
+      const clip = item?.clip ? {
+        ...item.clip,
+        location: item.clip.location || item.creator_name,
+        output_path: item.clip.public_url?.startsWith('http')
+          ? item.clip.public_url
+          : `/api/v1/clips/${item.clip.id}/stream`,
+        thumbnail_path: item.clip.thumbnail_path?.startsWith('http')
+          ? item.clip.thumbnail_path
+          : `/api/v1/clips/${item.clip.id}/thumbnail`,
+      } : null;
+      const isPublished = item?.status === 'published' || clip?.status === 'published';
+      return {
+        ...item,
+        video_id: item?.video_id || clip?.video_id || '',
+        clip,
+        status: isPublished ? 'published' : (clip ? 'scheduled' : 'queued'),
+        youtube_video_id: item?.youtube_video_id || clip?.youtube_video_id || '',
+        youtube_url: item?.youtube_url || (item?.youtube_video_id ? `https://youtube.com/shorts/${item.youtube_video_id}` : ''),
+      };
+    };
+    if (Array.isArray(backendSchedule?.slots) && backendSchedule.slots.length) {
+      slots = backendSchedule.slots.map(normalizeBackendSlot);
     }
 
-    const tomorrow_slots = [
+    let tomorrow_slots = [
       {
         slot_number: 1 as const,
         target_time_label: '1:30 PM IST (Tomorrow Lunch Surge)',
@@ -1069,10 +1066,20 @@ export const api = {
       },
     ];
 
+    if (backendSchedule) {
+      if (Array.isArray(backendSchedule.slots) && backendSchedule.slots.length) {
+        slots = backendSchedule.slots.map(normalizeBackendSlot);
+      }
+      if (Array.isArray(backendSchedule.tomorrow_slots) && backendSchedule.tomorrow_slots.length) {
+        tomorrow_slots = backendSchedule.tomorrow_slots.map(normalizeBackendSlot);
+      }
+    }
+
     const nextSlot = slots.find((s) => s.status !== 'published') || slots[0];
 
     return {
-      daemon_running: true,
+      daemon_running: false,
+      persistent_schedule: Boolean(backendSchedule),
       channel_title: channelTitle,
       oauth_ready: Boolean(ytStatus?.oauth_ready),
       env_token_configured: Boolean(ytStatus?.env_token_configured),
@@ -1086,78 +1093,22 @@ export const api = {
       last_cycle_run: typeof window !== 'undefined' ? (localStorage.getItem('clipforge_last_autopilot_cycle') || new Date().toISOString()) : new Date().toISOString(),
       slots,
       tomorrow_slots,
+      digest: digest?.clips || [],
       logs: this.getAutopilotLogs(),
     };
   },
 
-  async triggerDailyAutoPilotCycle(isTomorrow: boolean = false): Promise<any> {
-    const status = await this.getAutopilotStatus(false);
-    if (!status.oauth_ready) {
-      return {
-        success: false,
-        oauth_required: true,
-        message: 'YouTube OAuth is not authorized yet. Click "Authorize Real YouTube Upload" first to connect @salviashu02 and post for real.',
-        published_clips: [],
-        channel: status.channel_title,
-      };
-    }
-
-    const targetSlots = isTomorrow ? (status.tomorrow_slots || []) : status.slots;
-    const publishedClips: any[] = [];
-
-    for (const slot of targetSlots) {
-      if (slot.clip) {
-        const res = await this.publishToYouTube({
-          clip_id: slot.clip.id,
-          title: slot.clip.title,
-          description: slot.clip.description,
-          include_attribution: true,
-          platforms: ['youtube'],
-        });
-        if (res.youtube?.uploaded_to_channel && res.youtube_video_id) {
-          const ytId = res.youtube_video_id;
-          const ytUrl = res.youtube_url || `https://youtube.com/shorts/${ytId}`;
-          this._appendAutopilotLog({
-            slot: slot.slot_number,
-            creator: slot.creator_name,
-            title: slot.clip.title,
-            message: `Uploaded to @salviashu02 for ${isTomorrow ? status.tomorrow_label : status.today_label}`,
-            youtube_url: ytUrl,
-          });
-          publishedClips.push({
-            slot: slot.slot_number,
-            creator: slot.creator_name,
-            title: slot.clip.title,
-            youtube_video_id: ytId,
-            youtube_url: ytUrl,
-            published_at: new Date().toLocaleTimeString(),
-          });
-        }
-      }
-    }
-
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('clipforge_last_autopilot_cycle', new Date().toISOString());
-    }
-
-    try {
-      await fetch(`${BASE_URL}/youtube/autopilot/trigger-daily-cycle`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isTomorrow }),
-      });
-    } catch {}
-
+  async triggerDailyAutoPilotCycle(_isTomorrow: boolean = false): Promise<any> {
     return {
-      success: true,
-      message: `Autonomous 3-Slot Auto-Pilot Cycle successfully executed for ${isTomorrow ? status.tomorrow_label : status.today_label}!`,
-      published_clips: publishedClips,
-      channel: status.channel_title,
+      success: false,
+      published_clips: [],
+      message: 'Bulk publishing is disabled. Publish a single backend-scheduled slot at a time or let the server cron handle due slots.',
     };
   },
 
   async triggerSlotUpload(slotNumber: number, isTomorrow: boolean = false): Promise<any> {
     const status = await this.getAutopilotStatus(false);
+    if (!status.persistent_schedule) throw new Error('Backend persistent schedule is unavailable; no fallback seed clip will be published.');
     const sourceSlots = isTomorrow ? (status.tomorrow_slots || []) : status.slots;
     const targetSlot = sourceSlots.find((s: any) => s.slot_number === slotNumber);
     if (!targetSlot || !targetSlot.clip) throw new Error('No clip assigned to this slot');
@@ -1169,6 +1120,7 @@ export const api = {
       include_attribution: true,
       platforms: ['youtube'],
     });
+    if (!res.youtube_video_id) throw new Error(res.message || 'YouTube did not confirm an upload; the slot was not marked published.');
 
     this._appendAutopilotLog({
       slot: slotNumber,

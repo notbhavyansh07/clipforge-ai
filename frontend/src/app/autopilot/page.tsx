@@ -5,10 +5,8 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   Sparkles,
-  Zap,
   Clock,
   Youtube,
-  CheckCircle2,
   Share2,
   Calendar,
   Flame,
@@ -31,9 +29,7 @@ import AIModelHarnessModal from '@/components/AIModelHarnessModal';
 export default function AutoPilotPage() {
   const [status, setStatus] = useState<AutopilotStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [runningCycle, setRunningCycle] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<number | null>(null);
-  const [cycleResult, setCycleResult] = useState<any | null>(null);
   const [squadData, setSquadData] = useState<any | null>(null);
   const [heartbeating, setHeartbeating] = useState(false);
   const [isAIHarnessOpen, setIsAIHarnessOpen] = useState(false);
@@ -166,34 +162,6 @@ export default function AutoPilotPage() {
     loadStatus();
   }, []);
 
-  const handleRunDailyCycle = async () => {
-    if (!status?.oauth_ready) {
-      setOauthBanner({
-        type: 'error',
-        text: 'YouTube OAuth is not authorized yet. Click "Authorize Real YouTube Upload" above to connect @salviashu02 first.',
-      });
-      return;
-    }
-    try {
-      setRunningCycle(true);
-      setCycleResult(null);
-      const res = await api.triggerDailyAutoPilotCycle(scheduleDay === 'tomorrow');
-      if (res.oauth_required || !res.success) {
-        setOauthBanner({
-          type: 'error',
-          text: res.message || 'YouTube OAuth authorization required before posting.',
-        });
-      } else {
-        setCycleResult(res);
-      }
-      await loadStatus(true);
-    } catch (e: any) {
-      alert(`Auto-pilot cycle error: ${e.message}`);
-    } finally {
-      setRunningCycle(false);
-    }
-  };
-
   const handleUploadSingleSlot = async (slotNumber: number) => {
     try {
       setUploadingSlot(slotNumber);
@@ -221,7 +189,7 @@ export default function AutoPilotPage() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl md:text-2xl font-black text-white tracking-tight flex items-center gap-2">
-                <span>Autonomous Auto-Pilot</span>
+                <span>Scheduled Auto-Pilot</span>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-800 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   3 UPLOADS/DAY TARGET
@@ -229,7 +197,7 @@ export default function AutoPilotPage() {
               </h1>
             </div>
             <p className="text-xs text-gray-400 mt-0.5">
-              Hands-free scheduling: 3 daily viral clips uploaded automatically to YouTube at peak traffic windows (Carry, Speed, and Daily Trending).
+              Persistent backend lineup with one dedupe-checked clip per scheduled peak window; unattended publishing requires the server cron and OAuth configuration.
             </p>
           </div>
         </div>
@@ -252,32 +220,6 @@ export default function AutoPilotPage() {
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 <span>YouTube API v3 Authorized</span>
               </span>
-              {!status?.env_token_configured && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const r = await fetch('/api/v1/youtube/token-export');
-                      const d = await r.json();
-                      if (d.refresh_token) {
-                        await navigator.clipboard.writeText(d.refresh_token);
-                        setOauthBanner({
-                          type: 'success',
-                          text: 'Copied GOOGLE_REFRESH_TOKEN! Now paste it into Render → clipforge-frontend → Environment → Save, rebuild, and deploy for 24/7 closed-browser uploads.',
-                        });
-                      } else {
-                        setOauthBanner({ type: 'error', text: d.error || 'Could not export token.' });
-                      }
-                    } catch (e: any) {
-                      setOauthBanner({ type: 'error', text: e.message || 'Copy failed' });
-                    }
-                  }}
-                  className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition"
-                  title="Copy refresh token for Render Environment Variables"
-                >
-                  Copy Token for 24/7 Render Cron
-                </button>
-              )}
             </div>
           )}
 
@@ -298,23 +240,6 @@ export default function AutoPilotPage() {
             title="Refresh Schedule Status"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-          <button
-            onClick={handleRunDailyCycle}
-            disabled={runningCycle}
-            className="px-5 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-amber-500 hover:opacity-95 text-white transition flex items-center gap-2 shadow-lg shadow-purple-600/30"
-          >
-            {runningCycle ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Publishing All 3 Slots...</span>
-              </>
-            ) : (
-              <>
-                <Zap className="w-4 h-4 text-amber-300" />
-                <span>Run Daily Auto-Pilot Cycle Now</span>
-              </>
-            )}
           </button>
         </div>
       </div>
@@ -338,45 +263,7 @@ export default function AutoPilotPage() {
         </div>
       )}
 
-      {/* 2. Success Banner After Cycle Execution */}
-      {cycleResult && (
-        <div className="p-5 rounded-2xl bg-gradient-to-r from-emerald-950/80 to-purple-950/60 border border-emerald-500/40 shadow-xl space-y-3 animate-in fade-in">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5 text-emerald-300 font-bold text-sm">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-              <span>{cycleResult.message}</span>
-            </div>
-            <span className="text-xs font-mono text-emerald-400 font-bold bg-emerald-950 px-2.5 py-1 rounded-lg border border-emerald-800">
-              Channel: {cycleResult.channel}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-            {cycleResult.published_clips?.map((c: any) => (
-              <div key={c.slot} className="p-3 rounded-xl bg-black/60 border border-emerald-500/30 text-xs space-y-1">
-                <div className="text-[10px] text-gray-400 font-mono">
-                  Slot #{c.slot} • {c.creator}
-                </div>
-                <div className="font-bold text-white line-clamp-1">{c.title}</div>
-                <div className="pt-1 flex items-center justify-between">
-                  <span className="text-[10px] text-emerald-400 font-mono">Status: Live</span>
-                  <a
-                    href={c.youtube_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[11px] text-purple-300 hover:text-white flex items-center gap-1 font-bold underline"
-                  >
-                    <span>View Short</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* 3. Daily 3-Slot Peak Viral Schedule Radar */}
+      {/* Daily 3-Slot Peak Viral Schedule Radar */}
       <div className="space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
@@ -385,7 +272,7 @@ export default function AutoPilotPage() {
               <span>Daily 3-Slot YouTube Peak Viral Schedule</span>
             </h2>
             <p className="text-xs text-gray-400">
-              Each slot targets peak viewer attention on YouTube Shorts with automatic algorithmic timing.
+              The server cron publishes at most one ready, deduplicated clip per due slot.
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -461,7 +348,7 @@ export default function AutoPilotPage() {
             </span>
           </div>
           <span className="text-[11px] font-mono text-purple-300 font-bold bg-purple-900/50 px-2.5 py-1 rounded-lg border border-purple-700 shrink-0">
-            {scheduleDay === 'today' ? 'Autonomous Daemon: Active (10s Poll)' : 'Tomorrow Queue: Locked & Synced'}
+            {scheduleDay === 'today' ? 'Backend Cron: 13:30, 18:00, 21:30 IST' : 'Persistent backend queue'}
           </span>
         </div>
 
@@ -611,6 +498,77 @@ export default function AutoPilotPage() {
         </div>
       </div>
 
+      {Array.isArray(status?.digest) && status.digest.length > 0 && (
+        <section className="space-y-3 rounded-3xl border border-cyan-500/20 bg-[#10131d] p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-bold text-white"><TrendingUp className="h-4 w-4 text-cyan-400" />Trending Clip Digest</h2>
+              <p className="mt-1 text-xs text-gray-400">Fresh backend-rendered Shorts. Preview before using a scheduled slot.</p>
+            </div>
+            <span className="rounded-lg border border-cyan-900 px-2 py-1 text-[10px] font-mono text-cyan-300">{status.digest.length} clips</span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {status.digest.slice(0, 8).map((item: any) => (
+              <div key={item.clip_id || item.id} className="rounded-2xl border border-gray-800 bg-black/20 p-3">
+                <div className="flex gap-3">
+                  <img src={item.thumbnail || '/clips/clip-speed-01-crash_thumb.jpg'} alt="" className="h-20 w-14 rounded-lg border border-gray-800 object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="line-clamp-2 text-xs font-bold text-white">{item.title}</h3>
+                    <p className="mt-1 truncate text-[10px] text-gray-400">{item.source_creator || 'Creator'}</p>
+                    <p className="mt-1 text-[10px] text-cyan-300">Virality {Math.round(item.virality_score || 0)}{item.assigned_slot ? ` · Slot ${item.assigned_slot.slot_number}` : ''}</p>
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewClip({
+                      id: item.clip_id || item.id,
+                      title: item.title,
+                      duration: item.duration || 15,
+                      virality_score: item.virality_score || 0,
+                      thumbnail_path: item.thumbnail,
+                      output_path: item.preview_mp4_url || item.output_path || '',
+                      status: item.status || 'rendered',
+                    })}
+                    className="flex items-center justify-center gap-2 rounded-xl border border-cyan-900/70 bg-cyan-950/30 px-2 py-2 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-900/50"
+                  ><Play className="h-3 w-3" />Preview</button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const response = await fetch('/api/v1/youtube/upload', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            clip_id: item.clip_id || item.id,
+                            title: item.title,
+                            description: item.hook_text || item.title,
+                            tags: ['Shorts', 'Viral', 'Trending'],
+                            include_attribution: true,
+                            platforms: ['youtube'],
+                          }),
+                        });
+                        const result = await response.json();
+                        if (!response.ok) throw new Error(result.detail || result.error || 'Publish request failed');
+                        if (!result.video_id) {
+                          setOauthBanner({ type: 'error', text: result.message || 'YouTube OAuth is not connected on the backend; this was not published.' });
+                          return;
+                        }
+                        setOauthBanner({ type: 'success', text: `Published “${item.title}” to YouTube Shorts.` });
+                        await loadStatus(true);
+                      } catch (error: any) {
+                        setOauthBanner({ type: 'error', text: error.message || 'Could not publish this Short.' });
+                      }
+                    }}
+                    className="flex items-center justify-center gap-1 rounded-xl bg-red-700/80 px-2 py-2 text-[11px] font-semibold text-white hover:bg-red-600"
+                  ><Youtube className="h-3 w-3" />Publish</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* 5. Autonomous Daemon Execution Log */}
       {status?.logs && status.logs.length > 0 && (
         <div className="p-5 rounded-3xl bg-[#0f111a] border border-emerald-500/30 space-y-3">
@@ -687,7 +645,7 @@ export default function AutoPilotPage() {
 
             <div className="w-full my-3 aspect-[9/16] rounded-2xl overflow-hidden bg-black border border-gray-800 relative shadow-inner">
               <video
-                src={previewClip.output_path?.startsWith('/') ? previewClip.output_path : `/${previewClip.output_path}`}
+                src={previewClip.output_path?.startsWith('http') || previewClip.output_path?.startsWith('/') ? previewClip.output_path : `/${previewClip.output_path}`}
                 poster={previewClip.thumbnail_path}
                 controls
                 autoPlay

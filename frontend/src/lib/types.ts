@@ -153,5 +153,18 @@ export interface AutopilotStatus {
   slots: AutopilotSlot[];
   tomorrow_slots?: AutopilotSlot[];
   logs?: any[];
+  digest?: any[];
+}
+
+export interface TrendDigestItem {
+  clip_id: string;
+  title: string;
+  source_creator?: string;
+  virality_score?: number;
+  thumbnail?: string;
+  preview_mp4_url?: string;
+  output_path?: string;
+  duration?: number;
+  assigned_slot?: { slot_number: number; slot_date_ist: string; status?: string } | null;
 }
 

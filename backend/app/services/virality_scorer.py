@@ -172,7 +172,7 @@ class ViralityScorerService:
                 candidate_end = current_seg["end"]
                 duration = candidate_end - seg_start
 
-                # Look for candidate duration between 18s and 55s
+                # Look for candidate duration between 18s and 55s (YouTube Shorts must stay < 60s)
                 if 18.0 <= duration <= 55.0:
                     full_text = " ".join(collected_text)
                     wpm = (total_words / duration) * 60.0
