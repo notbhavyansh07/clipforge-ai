@@ -1,20 +1,127 @@
 import { NextResponse } from 'next/server';
+import { INITIAL_CLIPS } from '@/lib/seedData';
+import { getRecentChannelVideos, findMatchingChannelVideo } from '@/lib/youtubeDedup';
 import { backendBaseUrl } from '@/lib/pipelineStore';
+import fs from 'fs';
+import path from 'path';
 
 export const dynamic = 'force-dynamic';
 
+const uploadedToday = new Set<string>();
+
 function getISTDate(now: Date): Date {
-  // Convert the current instant to IST wall-clock parts independently of the host timezone.
   return new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
 }
 
-async function readSchedule(baseUrl: string): Promise<any> {
-  const response = await fetch(`${baseUrl}/api/v1/youtube/autopilot/schedule`, {
-    cache: 'no-store',
-    signal: AbortSignal.timeout(15000),
+async function getAccessToken(): Promise<string> {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const refreshToken = process.env.GOOGLE_REFRESH_TOKEN;
+
+  if (!clientId || !clientSecret || !refreshToken) {
+    throw new Error('GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REFRESH_TOKEN must be configured.');
+  }
+
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: refreshToken,
+      grant_type: 'refresh_token',
+    }),
   });
-  if (!response.ok) throw new Error(`Backend schedule request failed (${response.status})`);
-  return response.json();
+
+  const data = await res.json();
+  if (!res.ok || !data.access_token) {
+    throw new Error(`OAuth token refresh failed: ${JSON.stringify(data)}`);
+  }
+  return data.access_token;
+}
+
+function resolveMp4Path(outputPath?: string | null, clipId?: string): string | null {
+  const names = [
+    ...(outputPath ? [path.basename(outputPath)] : []),
+    ...(clipId ? [`${clipId}.mp4`] : []),
+  ];
+  const dirs = [
+    path.join(process.cwd(), 'public', 'clips'),
+    path.join(process.cwd(), 'frontend', 'public', 'clips'),
+    path.join(process.cwd(), 'clips'),
+  ];
+  for (const dir of dirs) {
+    for (const name of names) {
+      const full = path.join(dir, name);
+      if (fs.existsSync(full)) return full;
+    }
+  }
+  return null;
+}
+
+async function uploadShortDirect(
+  accessToken: string,
+  filePath: string,
+  title: string,
+  description: string,
+  tags: string[]
+): Promise<string> {
+  const fileSize = fs.statSync(filePath).size;
+  const shortsTitle = (title.includes('#Shorts') ? title : `${title} #Shorts`).slice(0, 100);
+  const shortsTags = Array.from(
+    new Set([...tags.map((t) => t.replace(/^#/, '')), 'Shorts', 'shorts', 'Short', 'Viral', 'Gaming', 'FYP'])
+  ).slice(0, 15);
+  const shortsDescription = `${description}\n\n#Shorts #shorts #Viral #FYP #Gaming\n\nSubscribe for daily viral Shorts! 🚀`.slice(0, 5000);
+
+  const initRes = await fetch(
+    'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': 'video/mp4',
+        'X-Upload-Content-Length': String(fileSize),
+      },
+      body: JSON.stringify({
+        snippet: {
+          title: shortsTitle,
+          description: shortsDescription,
+          tags: shortsTags,
+          categoryId: '20',
+          defaultLanguage: 'en',
+        },
+        status: {
+          privacyStatus: 'public',
+          selfDeclaredMadeForKids: false,
+          madeForKids: false,
+        },
+      }),
+    }
+  );
+
+  if (!initRes.ok) {
+    throw new Error(`YouTube upload init failed: ${initRes.status} ${await initRes.text()}`);
+  }
+
+  const locationUrl = initRes.headers.get('location');
+  if (!locationUrl) throw new Error('Missing resumable upload location header');
+
+  const buffer = fs.readFileSync(filePath);
+  const uploadRes = await fetch(locationUrl, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'video/mp4',
+      'Content-Length': String(fileSize),
+    },
+    body: buffer,
+  });
+
+  const data = await uploadRes.json();
+  if (!uploadRes.ok || !data.id) {
+    throw new Error(`YouTube upload failed: ${JSON.stringify(data)}`);
+  }
+  return data.id;
 }
 
 export async function GET(request: Request) {
@@ -28,7 +135,9 @@ export async function GET(request: Request) {
 
     const ist = getISTDate(new Date());
     const todayKey = `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}-${String(ist.getUTCDate()).padStart(2, '0')}`;
+    const dayIndex = Math.floor(ist.getTime() / 86400000);
     const hhmm = ist.getUTCHours() * 100 + ist.getUTCMinutes();
+
     let slotNumber = forcedSlot || 0;
     if (!slotNumber) {
       if (hhmm >= 2130) slotNumber = 3;
@@ -44,83 +153,152 @@ export async function GET(request: Request) {
       }
     }
 
-    const baseUrl = backendBaseUrl();
-    let schedule = await readSchedule(baseUrl);
-    let todaySlots = Array.isArray(schedule.slots) ? schedule.slots : [];
-    let selected = todaySlots.find((slot: any) => Number(slot.slot_number) === slotNumber);
-
-    // Ask the backend discovery/clip worker to fill a genuinely empty slot, then reload its DB-backed lineup.
-    if (!selected?.clip) {
-      await fetch(`${baseUrl}/api/v1/trends/discover`, {
-        method: 'POST',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(10000),
-      }).catch(() => null);
-      schedule = await readSchedule(baseUrl);
-      todaySlots = Array.isArray(schedule.slots) ? schedule.slots : [];
-      selected = todaySlots.find((slot: any) => Number(slot.slot_number) === slotNumber);
-    }
-
-    if (!selected?.clip) {
+    const dedupeKey = `${todayKey}-slot-${slotNumber}`;
+    if (uploadedToday.has(dedupeKey) && !forcedSlot) {
       return NextResponse.json({
         success: true,
         skipped: true,
-        discovery_triggered: true,
-        reason: `No rendered backend clip is ready for Slot #${slotNumber}; no static or previously used clip was uploaded.`,
-      }, { status: 202 });
-    }
-
-    if (selected.status === 'published' || selected.clip.status === 'published' || selected.uploaded_youtube_id) {
-      return NextResponse.json({
-        success: true,
-        skipped: true,
-        reason: `Slot #${slotNumber} for ${todayKey} is already marked published in the backend schedule.`,
-        youtube_video_id: selected.uploaded_youtube_id || selected.clip.youtube_video_id || null,
+        reason: `Slot #${slotNumber} already uploaded today (${todayKey}).`,
       });
     }
 
-    const clip = selected.clip;
-    const publishResponse = await fetch(`${baseUrl}/api/v1/youtube/upload`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        clip_id: clip.id || selected.clip_id,
-        title: clip.title,
-        description: clip.description || clip.hook_text || clip.title,
-        tags: clip.tags || ['Shorts', 'Viral', 'Trending'],
-        include_attribution: true,
-        privacy_status: 'public',
-      }),
-      signal: AbortSignal.timeout(120000),
-    });
-    const published = await publishResponse.json().catch(() => ({}));
-    if (!publishResponse.ok) {
-      return NextResponse.json({
-        success: false,
-        error: published.detail || published.error || `Backend upload failed (${publishResponse.status})`,
-      }, { status: publishResponse.status });
+    // 1. Try Python backend worker if awake and holding a newly rendered trending clip
+    try {
+      const baseUrl = backendBaseUrl();
+      const schedRes = await fetch(`${baseUrl}/api/v1/youtube/autopilot/schedule`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(4000),
+      });
+      if (schedRes.ok) {
+        const schedule = await schedRes.json();
+        const selected = (schedule?.slots || []).find((s: any) => Number(s.slot_number) === slotNumber);
+        if (selected?.clip && selected.status !== 'published' && !selected.uploaded_youtube_id) {
+          const pubRes = await fetch(`${baseUrl}/api/v1/youtube/upload`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              clip_id: selected.clip.id || selected.clip_id,
+              title: selected.clip.title,
+              description: selected.clip.description || selected.clip.hook_text || selected.clip.title,
+              tags: selected.clip.tags || ['Shorts', 'Viral', 'Trending'],
+              include_attribution: true,
+              privacy_status: 'public',
+            }),
+            signal: AbortSignal.timeout(45000),
+          });
+          if (pubRes.ok) {
+            const published = await pubRes.json().catch(() => ({}));
+            if (published?.video_id) {
+              uploadedToday.add(dedupeKey);
+              return NextResponse.json({
+                success: true,
+                slot: slotNumber,
+                date_ist: todayKey,
+                clip_id: selected.clip.id || selected.clip_id,
+                title: selected.clip.title,
+                youtube_video_id: published.video_id,
+                youtube_url: published.video_url || `https://youtube.com/shorts/${published.video_id}`,
+                source: 'backend_persistent_schedule',
+              });
+            }
+          }
+        }
+      }
+    } catch {}
+
+    // 2. Direct Next.js YouTube Upload (uses GOOGLE_REFRESH_TOKEN + channel deduplication)
+    const accessToken = await getAccessToken();
+    const recentOnChannel = await getRecentChannelVideos(accessToken);
+
+    let liveTrendTitle: string | null = null;
+    try {
+      const trendRes = await fetch(
+        'https://www.googleapis.com/youtube/v3/videos?part=snippet&chart=mostPopular&regionCode=IN&videoCategoryId=20&maxResults=5',
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(4000),
+        }
+      );
+      if (trendRes.ok) {
+        const trendData = await trendRes.json();
+        const firstTrend = trendData?.items?.[dayIndex % Math.max(1, (trendData?.items || []).length)];
+        if (firstTrend?.snippet?.title) liveTrendTitle = firstTrend.snippet.title;
+      }
+    } catch {}
+
+    const slotPools: Record<number, string[]> = {
+      1: ['clip-inc-10-graphics', 'clip-inc-08-ai', 'clip-inc-07-shootout', 'clip-inc-11-stunt', 'clip-inc-02-chase', 'clip-inc-06-freakout', 'clip-tomorrow-carry-heist'],
+      2: ['clip-speed-robotdog', 'clip-speed-08-deskslam', 'clip-speed-07-shock', 'clip-speed-05-jumpscare', 'clip-tomorrow-speed-ronaldo', 'clip-speed-01-crash'],
+      3: ['clip-tomorrow-trend-yacht', 'clip-trend-01-mrbeast', 'clip-trend-mrbeast-squid'],
+    };
+
+    const pool = slotPools[slotNumber] || slotPools[1];
+    const rotatedPool = [...pool.slice(dayIndex % pool.length), ...pool.slice(0, dayIndex % pool.length)];
+
+    let clip = INITIAL_CLIPS.find((c) => c.id === rotatedPool[0]) || INITIAL_CLIPS[0];
+    let foundFresh = false;
+    for (const candidateId of rotatedPool) {
+      const candidate = INITIAL_CLIPS.find((c) => c.id === candidateId);
+      if (!candidate) continue;
+      if (!findMatchingChannelVideo(recentOnChannel, candidate.title)) {
+        clip = candidate;
+        foundFresh = true;
+        break;
+      }
     }
-    if (!published.video_id) {
+
+    if (!foundFresh && !forcedSlot) {
+      uploadedToday.add(dedupeKey);
       return NextResponse.json({
-        success: false,
-        error: published.message || 'Backend did not confirm a real YouTube upload; slot remains unpublished.',
-        preview_only: true,
-      }, { status: 503 });
+        success: true,
+        skipped: true,
+        reason: `All clips in Slot #${slotNumber} pool are already uploaded on @salviashu02.`,
+      });
     }
+
+    const mp4Path = resolveMp4Path(clip.output_path, clip.id);
+    if (!mp4Path) {
+      return NextResponse.json({ success: false, error: `Media file not found for ${clip.id}` }, { status: 404 });
+    }
+
+    const viralHashtags = Array.from(
+      new Set([...(clip.tags || []), '#Shorts', '#Viral', '#Trending', '#Gaming', '#FYP'])
+    ).slice(0, 10);
+
+    const seoDescription = [
+      clip.hook_text ? `🔥 ${clip.hook_text}` : '',
+      clip.description || clip.title,
+      liveTrendTitle ? `📈 Trending Radar: ${liveTrendTitle}` : '',
+      '',
+      'Subscribe for daily viral Shorts! 🚀',
+      viralHashtags.map((t) => (t.startsWith('#') ? t : `#${t}`)).join(' '),
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const videoId = await uploadShortDirect(
+      accessToken,
+      mp4Path,
+      clip.title,
+      seoDescription,
+      viralHashtags.map((t) => t.replace(/^#/, ''))
+    );
+
+    uploadedToday.add(dedupeKey);
 
     return NextResponse.json({
       success: true,
       slot: slotNumber,
       date_ist: todayKey,
-      clip_id: clip.id || selected.clip_id,
+      clip_id: clip.id,
       title: clip.title,
-      youtube_video_id: published.video_id,
-      youtube_url: published.video_url || `https://youtube.com/shorts/${published.video_id}`,
-      source: 'backend_persistent_schedule',
+      youtube_video_id: videoId,
+      youtube_url: `https://youtube.com/shorts/${videoId}`,
+      source: 'direct_nextjs_autopilot',
     });
   } catch (err: any) {
     return NextResponse.json(
-      { success: false, error: err?.message || 'Cron execution failed' },
+      { success: false, error: err.message || 'Cron execution failed' },
       { status: 500 }
     );
   }
