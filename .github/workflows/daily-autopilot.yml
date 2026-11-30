@@ -2,14 +2,14 @@ name: Daily 3-Slot Viral Auto-Pilot
 
 on:
   schedule:
-    # Warmup every 10 min to prevent Render cold starts (UTC)
-    - cron: '*/10 * * * *'
-    # Slot #1: 1:30 PM IST (08:00 UTC) - CarryisLive Lunch Surge
+    # Slot #1: 1:30 PM IST (08:00 UTC)
     - cron: '0 8 * * *'
-    # Slot #2: 6:00 PM IST (12:30 UTC) - IShowSpeed Global Golden Hour
+    # Slot #2: 6:00 PM IST (12:30 UTC)
     - cron: '30 12 * * *'
-    # Slot #3: 9:30 PM IST (16:00 UTC) - Daily Viral Binge
+    # Slot #3: 9:30 PM IST (16:00 UTC)
     - cron: '0 16 * * *'
+    # Safety catch-up check at 10:30 PM IST (17:00 UTC) in case GitHub delays an earlier slot
+    - cron: '0 17 * * *'
   workflow_dispatch:
     inputs:
       slot:
@@ -18,35 +18,19 @@ on:
         default: ''
 
 jobs:
-  warmup:
-    runs-on: ubuntu-latest
-    # Only run warmup on the */10 schedule (not on slot upload times)
-    if: github.event_name == 'schedule' && (github.event.schedule == '*/10 * * * *' || github.event_name == 'workflow_dispatch')
-    steps:
-      - name: Keep Render Server Warm
-        run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 45 https://clipforge-frontend-04i1.onrender.com/api/v1/warmup || echo "000")
-          echo "Warmup ping status: $STATUS"
-
   trigger-autopilot:
     runs-on: ubuntu-latest
-    # Only run uploads on the 3 slot schedules or manual dispatch
-    if: >
-      github.event_name == 'workflow_dispatch' ||
-      github.event.schedule == '0 8 * * *' ||
-      github.event.schedule == '30 12 * * *' ||
-      github.event.schedule == '0 16 * * *'
     steps:
-      - name: Wake Render Server (Allow 30s for cold start recovery)
+      - name: Wake Render Server (Allow 45s for cold start recovery)
         run: |
           echo "Pinging server to wake from cold start..."
           for i in 1 2 3; do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 https://clipforge-frontend-04i1.onrender.com/api/v1/warmup)
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 https://clipforge-frontend-04i1.onrender.com/api/v1/warmup || echo "000")
             echo "Attempt $i: HTTP $STATUS"
             if [ "$STATUS" = "200" ]; then break; fi
             sleep 10
           done
-          sleep 5
+          sleep 3
 
       - name: Trigger Scheduled Auto-Pilot Slot
         run: |
@@ -55,7 +39,6 @@ jobs:
             SLOT_PARAM="?slot=${{ github.event.inputs.slot }}"
           fi
           echo "Calling cron endpoint: /api/v1/youtube/autopilot/cron${SLOT_PARAM}"
-          RESPONSE=$(curl -sS --max-time 60 "https://clipforge-frontend-04i1.onrender.com/api/v1/youtube/autopilot/cron${SLOT_PARAM}")
+          RESPONSE=$(curl -sS --max-time 90 "https://clipforge-frontend-04i1.onrender.com/api/v1/youtube/autopilot/cron${SLOT_PARAM}")
           echo "Response: $RESPONSE"
-          # Fail the job if upload errored
-          echo "$RESPONSE" | grep -q '"success":true' || (echo "Upload may have failed" && exit 1)
+          echo "$RESPONSE" | grep -q '"success":true' || (echo "Upload failed" && exit 1)

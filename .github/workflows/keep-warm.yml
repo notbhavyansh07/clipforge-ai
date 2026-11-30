@@ -1,0 +1,16 @@
+name: Keep Render Warm
+
+on:
+  schedule:
+    # Ping every 14 minutes so Render free tier stays responsive without throttling daily-autopilot
+    - cron: '*/14 * * * *'
+  workflow_dispatch:
+
+jobs:
+  warmup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render Warmup Endpoint
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 45 https://clipforge-frontend-04i1.onrender.com/api/v1/warmup || echo "000")
+          echo "Warmup ping status: $STATUS"
