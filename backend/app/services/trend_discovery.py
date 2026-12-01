@@ -5,8 +5,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
-from backend.app.models.pipeline import TrendSource
-from backend.app.services.google_auth import youtube_access_token, youtube_api_key
+from backend.app.models.pipeline import TrendSource, TrackedChannel
 from backend.app.services.dedup_store import DedupStore
 
 REGIONS = ["IN", "US", "GB"]
@@ -22,6 +21,9 @@ RADAR_QUERIES = [
     "insane stream highlight",
 ]
 YT_API = "https://www.googleapis.com/youtube/v3"
+RSS_BASE = "https://www.youtube.com/feeds/videos.xml?channel_id="
+
+RSS_POLL_INTERVAL_MINUTES = 15  # Every 15 minutes, 0 YouTube API quota cost
 
 
 def parse_iso_duration(value: str) -> float:
@@ -178,6 +180,77 @@ class TrendDiscoveryService:
         except Exception as exc:
             print(f"[TrendDiscovery] live fetch notice: {exc}")
 
+        # --- NEW: Poll tracked channels via RSS ---
+        try:
+            tracked = db.query(TrackedChannel).filter(TrackedChannel.active == True).all()
+            now = datetime.now(timezone.utc)
+            for ch in tracked:
+                last_polled = ch.last_polled or (now - timedelta(minutes=RSS_POLL_INTERVAL_MINUTES) + timedelta(minutes=1))
+                if (now - last_polled).total_seconds() < (RSS_POLL_INTERVAL_MINUTES * 60):
+                    continue  # respect the 15-min polling interval per channel
+                try:
+                    rss_url = RSS_BASE + ch.channel_id
+                    res = httpx.get(rss_url, timeout=10.0)
+                    if res.status_code == 200:
+                        import xml.etree.ElementTree as ET
+                        root = ET.fromstring(res.text)
+                        # RSS items are in channel/item or just item
+                        items = root.findall(".//item") if root is not None else []
+                        for item in items:
+                            title = (item.findtext("title") or "").strip()
+                            link = (item.findtext("link") or "").strip()
+                            published_raw = item.findtext("published")
+                            video_id = link.split("v=")[-1].split("&")[0] if "v=" in link else None
+                            if not video_id:
+                                continue
+                            # Skip if already in trend_sources (dedup)
+                            existing = db.query(TrendSource).filter(TrendSource.youtube_id == video_id).first()
+                            if existing:
+                                continue
+                            # Check min_view_threshold if available
+                            threshold = ch.min_view_threshold or 0
+                            # Fetch statistics via YouTube API to check view potential
+                            # (RSS doesn't include views; we queue for processing regardless)
+                            published_at_dt = None
+                            if published_raw:
+                                try:
+                                    published_at_dt = datetime.fromisoformat(published_raw.replace("Z", "+00:00"))
+                                except Exception:
+                                    published_at_dt = None
+                            # Queue the video for clipping
+                            db.add(
+                                TrendSource(
+                                    youtube_id=video_id,
+                                    url=link,
+                                    title=title or f"New video from {ch.handle}",
+                                    channel_title=ch.handle.replace("@", "") or ch.nice or "Creator",
+                                    thumbnail="",  # RSS doesn't provide thumbnail easily
+                                    region="US",
+                                    category_id="20",  # default gaming
+                                    views=0,
+                    likes=0,
+                                    comments=0,
+                                    duration_seconds=0,
+                                    published_at=published_at_dt,
+                                    views_per_hour=0,
+                                    engagement_ratio=0.0,
+                                    comment_burst=0.0,
+                                    virality_score=0.0,
+                                    status="queued",
+                                    is_short=False,
+                                )
+                            )
+                            print(f"[TrendDiscovery] Queued new video from tracked channel {ch.handle}: {title[:60]}")
+                            # Update last_polled
+                            ch.last_polled = now
+                    db.commit()
+                except Exception as e:
+                    print(f"[TrendDiscovery] RSS poll error for {ch.handle}: {e}")
+                    ch.last_polled = now  # still advance the poll clock
+                    db.commit()
+        except Exception as e:
+            print(f"[TrendDiscovery] tracked channel poll notice: {e}")
+
         unique: Dict[str, Dict[str, Any]] = {}
         for video in collected:
             unique[video["youtube_id"]] = video
@@ -240,7 +313,7 @@ class TrendDiscoveryService:
         )
         return {
             "success": True,
-            "source": "youtube_data_api" if ranked else "empty",
+            "source": "youtube_data_api + RSS" if ranked else "empty",
             "inserted": inserted,
             "skipped_shorts": skipped_shorts,
             "skipped_dupes": skipped_dupes,

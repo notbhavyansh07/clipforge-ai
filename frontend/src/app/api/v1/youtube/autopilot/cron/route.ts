@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { INITIAL_CLIPS } from '@/lib/seedData';
 import { getRecentChannelVideos, findMatchingChannelVideo } from '@/lib/youtubeDedup';
 import { backendBaseUrl } from '@/lib/pipelineStore';
+import { notifyTelegram } from '@/lib/telegramNotifier';
 import fs from 'fs';
 import path from 'path';
 
@@ -285,6 +286,13 @@ export async function GET(request: Request) {
     );
 
     uploadedToday.add(dedupeKey);
+    const youtubeUrl = `https://youtube.com/shorts/${videoId}`;
+    await notifyTelegram({
+      title: clip.title,
+      clipId: clip.id,
+      youtubeUrl,
+      statusLabel: `Slot #${slotNumber} Published`,
+    });
 
     return NextResponse.json({
       success: true,
@@ -293,7 +301,7 @@ export async function GET(request: Request) {
       clip_id: clip.id,
       title: clip.title,
       youtube_video_id: videoId,
-      youtube_url: `https://youtube.com/shorts/${videoId}`,
+      youtube_url: youtubeUrl,
       source: 'direct_nextjs_autopilot',
     });
   } catch (err: any) {

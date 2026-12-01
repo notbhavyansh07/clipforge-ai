@@ -39,6 +39,7 @@ export default function AutoPilotPage() {
   const [scheduleDay, setScheduleDay] = useState<'today' | 'tomorrow'>('today');
   const [oauthBanner, setOauthBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [authorizingYT, setAuthorizingYT] = useState(false);
+  const [agentLoop, setAgentLoop] = useState<any | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -132,12 +133,14 @@ export default function AutoPilotPage() {
   const loadStatus = async (silent: boolean = false) => {
     try {
       if (!silent) setLoading(true);
-      const [data, squad] = await Promise.all([
+      const [data, squad, loopData] = await Promise.all([
         api.getAutopilotStatus(true),
         api.getPaperclipSquad(),
+        fetch('/api/v1/pipeline/content-agent').then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ]);
       setStatus(data);
       setSquadData(squad);
+      if (loopData?.pipeline) setAgentLoop(loopData);
     } catch (e) {
       console.error('Failed to load autopilot status:', e);
     } finally {
@@ -265,6 +268,36 @@ export default function AutoPilotPage() {
 
       {/* Daily 3-Slot Peak Viral Schedule Radar */}
       <div className="space-y-4">
+        {agentLoop?.pipeline && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 p-3 rounded-2xl bg-[#10121e] border border-purple-900/50 text-[11px] font-mono">
+            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
+              <div className="text-gray-400 text-[10px]">1. RESEARCH</div>
+              <div className="text-emerald-400 font-bold">{agentLoop.pipeline.research_outliers} Outliers</div>
+            </div>
+            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
+              <div className="text-gray-400 text-[10px]">2. HOOK BANK</div>
+              <div className="text-purple-300 font-bold">{agentLoop.pipeline.hook_bank_count} Proven Hooks</div>
+            </div>
+            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
+              <div className="text-gray-400 text-[10px]">3. FRAME QA</div>
+              <div className="text-cyan-300 font-bold">36-Frame 9:16</div>
+            </div>
+            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
+              <div className="text-gray-400 text-[10px]">4. 3-DAY HITS</div>
+              <div className="text-amber-300 font-bold">{agentLoop.pipeline.hits_count} Hits → Remakes</div>
+            </div>
+            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
+              <div className="text-gray-400 text-[10px]">5. LESSONS</div>
+              <div className="text-pink-300 font-bold">{agentLoop.pipeline.lessons_count} Active Rules</div>
+            </div>
+            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
+              <div className="text-gray-400 text-[10px]">6. TELEGRAM</div>
+              <div className={`font-bold ${agentLoop.pipeline.telegram_configured ? 'text-emerald-400' : 'text-gray-400'}`}>
+                {agentLoop.pipeline.telegram_configured ? 'Connected' : 'Auto-Approve'}
+              </div>
+            </div>
+          </div>
+        )}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2">

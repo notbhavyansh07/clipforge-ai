@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, Float, Integer, DateTime, Text, Boolean, UniqueConstraint
+from sqlalchemy import Column, String, Float, Integer, DateTime, Text, Boolean, JSON, UniqueConstraint, Index
 from backend.app.core.database import Base
 
 
@@ -31,6 +31,19 @@ class TrendSource(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class TrackedChannel(Base):
+    __tablename__ = "tracked_channels"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    channel_id = Column(String(64), nullable=False, unique=True, index=True)  # YouTube channel ID
+    handle = Column(String(128), nullable=False)  # e.g., "@CarryisLive"
+    niche = Column(String(100), nullable=True)  # e.g., "gaming", "tech", "entertainment"
+    min_view_threshold = Column(Integer, default=1000)  # minimum views for clip consideration
+    active = Column(Boolean, default=True)  # whether monitoring is active
+    last_polled = Column(DateTime, nullable=True, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class PublishedHistory(Base):
     __tablename__ = "published_history"
 
@@ -43,6 +56,10 @@ class PublishedHistory(Base):
     slot_date_ist = Column(String(16), nullable=True, index=True)
     slot_number = Column(Integer, nullable=True)
     uploaded_youtube_id = Column(String(32), nullable=True, index=True)
+    title_a = Column(String(512), nullable=True)  # A/B test variant A
+    title_b = Column(String(512), nullable=True)  # A/B test variant B
+    current_title_variant = Column(String(50), default="a")  # "a" or "b"
+    ctr_lift_log = Column(JSON, nullable=True)  # [{ "variant": "b", "views": 150, "ctr": 4.2, "timestamp": "..." }]
     created_at = Column(DateTime, default=datetime.utcnow)
 
 

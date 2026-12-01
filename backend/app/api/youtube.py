@@ -1,9 +1,9 @@
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 from sqlalchemy import or_
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, Body
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
@@ -32,6 +32,40 @@ class ConnectChannelRequest(BaseModel):
     channel_name: str = "salviashu02"
     client_id: Optional[str] = None
     client_secret: Optional[str] = None
+
+@router.post("/pinned-comment/{video_id}")
+def post_pinned_comment(
+    video_id: str,
+    comment_text: str = Body(..., embed=True),
+    db: Session = Depends(get_db),
+):
+    """
+    Posts a pinned/top comment on a newly uploaded Short via commentThreads.insert.
+    Uses a high-engagement question or clean CTA/affiliate link to boost comment velocity
+    and algorithm reach.
+    """
+    channel = db.query(Channel).filter(Channel.platform == "youtube").first()
+    access_token = youtube_access_token(channel.refresh_token if channel else None)
+    if not channel or not access_token:
+        raise HTTPException(status_code=400, detail="YouTube channel not connected or no access token.")
+
+    try:
+        result = YouTubeService.post_pinned_comment(
+            video_id=video_id,
+            comment_text=comment_text,
+            access_token=access_token,
+            refresh_token=channel.refresh_token if channel else None,
+        )
+        return {
+            "success": True,
+            "comment_id": result.get("comment_id"),
+            "message": f"Pinned comment posted on Short {video_id}!)",
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"YouTube API error posting pinned comment: {str(e)}")
+
 
 @router.get("/status")
 def get_channel_status(db: Session = Depends(get_db)):
@@ -327,3 +361,78 @@ def channel_videos(db: Session = Depends(get_db)):
         "videos": videos,
         "normalized_titles": [normalize_title(v["title"]) for v in videos],
     }
+
+
+@router.post("/ab-test/swap/{video_id}")
+def ab_test_swap(
+    video_id: str,
+    title_b: str = Body(..., embed=True),
+    tags_b: List[str] = Body(default=[], embed=True),
+    db: Session = Depends(get_db),
+):
+    """
+    Checks if a newly published Short has < 300 views in its first 4 hours.
+    If so, automatically swaps the title to title_b via YouTube Data API videos.update.
+    Logs the CTR lift in analytics_snapshots.
+    """
+    channel = db.query(Channel).filter(Channel.platform == "youtube").first()
+    access_token = youtube_access_token(channel.refresh_token if channel else None)
+    if not channel or not access_token:
+        raise HTTPException(status_code=400, detail="YouTube channel not connected or no access token.")
+
+    # Find the published history entry for this video
+    ph = db.query(PublishedHistory).filter(
+        PublishedHistory.uploaded_youtube_id == video_id
+    ).first()
+    if not ph:
+        raise HTTPException(status_code=404, detail="Video not found in published history.")
+
+    result = YouTubeService.check_ab_title_swap_trigger(
+        video_id=video_id,
+        access_token=access_token,
+        refresh_token=channel.refresh_token if channel else None,
+        title_b=title_b,
+        tags_b=tags_b,
+    )
+
+    if result.get("swap_triggered"):
+        # Perform the actual title swap via YouTube API
+        try:
+            tags_final = tags_b if tags_b else (ph.normalized_title or [])
+            YouTubeService.force_update_video(
+                video_id=video_id,
+                title=title_b,
+                description="",
+                tags=tags_final,
+                access_token=access_token,
+                refresh_token=channel.refresh_token if channel else None,
+            )
+            # Log the swap in published_history ctr_lift_log
+            existing_log = ph.ctr_lift_log or []
+            existing_log.append({
+                "variant": "b",
+                "initial_views": result.get("initial_views", 0),
+                "timestamp": datetime.utcnow().isoformat(),
+                "title": title_b,
+            })
+            ph.ctr_lift_log = existing_log
+            db.commit()
+            return {
+                "success": True,
+                "action": "title_swapped",
+                "initial_views": result.get("initial_views", 0),
+                "new_title": title_b,
+                "message": f"Title swapped to '{title_b}' due to < 300 views in first 4 hours.",
+            }
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"YouTube API error during title swap: {str(e)}")
+    else:
+        return {
+            "success": True,
+            "action": "no_swap_needed",
+            "initial_views": result.get("initial_views", 0),
+            "reason": result.get("reason", "unknown"),
+            "message": f"No title swap needed. Current views: {result.get('initial_views', 0)}.",
+        }

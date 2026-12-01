@@ -22,21 +22,21 @@ def run_all_tests():
         settings.WEIGHT_TREND
     )
     assert round(total, 4) == 1.0, f"Weights sum {total} != 1.0"
-    print("✔ [PASS] 5-Factor Virality Rubric weights sum to 100%")
+    print("[PASS] 5-Factor Virality Rubric weights sum to 100%")
 
     # 2. Trend keyword matching
     gta_score = ViralityScorerService.calculate_trend_score("Rockstar drops GTA 6 leak trailer")
     assert gta_score >= 90.0, f"Expected >= 90 for GTA 6, got {gta_score}"
     baseline_score = ViralityScorerService.calculate_trend_score("Regular tutorial on gardening")
     assert baseline_score <= 55.0, f"Expected <= 55, got {baseline_score}"
-    print(f"✔ [PASS] Trend keyword detector (GTA 6: {gta_score}, Baseline: {baseline_score})")
+    print(f"[PASS] Trend keyword detector (GTA 6: {gta_score}, Baseline: {baseline_score})")
 
     # 3. Pacing calculation
     pacing_160 = ViralityScorerService.calculate_pacing_score(160.0)
     pacing_80 = ViralityScorerService.calculate_pacing_score(80.0)
     assert pacing_160 == 95.0
     assert pacing_80 < 70.0
-    print(f"✔ [PASS] Pacing score (160 WPM: {pacing_160}, 80 WPM: {pacing_80})")
+    print(f"[PASS] Pacing score (160 WPM: {pacing_160}, 80 WPM: {pacing_80})")
 
     # 4. Virality evaluation heuristics
     eval_res = ViralityScorerService.evaluate_clip_heuristic(
@@ -49,12 +49,12 @@ def run_all_tests():
     assert 70.0 <= eval_res["virality_score"] <= 100.0
     assert "hook" in eval_res["breakdown"]
     assert "why" in eval_res["virality_reason"].lower() or len(eval_res["virality_reason"]) > 10
-    print(f"✔ [PASS] Virality rubric evaluation (Score: {eval_res['virality_score']}, Reason: {eval_res['virality_reason'][:40]}...)")
+    print(f"[PASS] Virality rubric evaluation (Score: {eval_res['virality_score']}, Reason: {eval_res['virality_reason'][:40]}...)")
 
     # 5. ASS Timecode formatting
     assert CaptionGeneratorService.format_ass_time(0.0) == "0:00:00.00"
     assert CaptionGeneratorService.format_ass_time(65.42) == "0:01:05.42"
-    print("✔ [PASS] ASS Subtitle Timecode formatting")
+    print("[PASS] ASS Subtitle Timecode formatting")
 
     # 6. ASS File generation
     import tempfile
@@ -73,7 +73,7 @@ def run_all_tests():
             content = f.read()
             assert "[Script Info]" in content
             assert r"{\c&H0000FFFF" in content
-    print("✔ [PASS] Word-by-word animated ASS subtitle generator")
+    print("[PASS] Word-by-word animated ASS subtitle generator")
 
     # 7. Permission validation check
     try:
@@ -81,7 +81,7 @@ def run_all_tests():
         assert False, "Should have raised ValueError"
     except ValueError as e:
         assert "Permission Denied" in str(e)
-    print("✔ [PASS] Content ownership & permission enforcement check")
+    print("[PASS] Content ownership & permission enforcement check")
 
     # 8. FilmCraft Filtergraph (storytold/filmcraft)
     from backend.app.services.filmcraft_engine import FilmcraftEngineService
@@ -98,7 +98,7 @@ def run_all_tests():
     assert "crop=608:1080:420:0" in fg
     assert "zoompan=" in fg
     assert "drawbox=" in fg
-    print("✔ [PASS] FilmCraft Cinematic multi-track filtergraph engine")
+    print("[PASS] FilmCraft Cinematic multi-track filtergraph engine")
 
     # 9. HyperFrames Declarative Manifest (heygen-com/hyperframes)
     from backend.app.services.hyperframes_engine import HyperframesEngineService
@@ -115,9 +115,9 @@ def run_all_tests():
     stickers = [t for t in manifest["tracks"] if t["name"] == "Reaction_Stickers"][0]
     assert len(stickers["elements"]) > 0
     assert stickers["elements"][0]["emoji"] == "🤯"
-    print("✔ [PASS] HyperFrames declarative motion graphics & kinetic reactions engine")
+    print("[PASS] HyperFrames declarative motion graphics & kinetic reactions engine")
 
-    print("\nALL 9 TESTS PASSED SUCCESSFULLY! 🚀")
+    print("\nALL 9 TESTS PASSED SUCCESSFULLY! (Phase 3 implementation)")
 
 if __name__ == "__main__":
     run_all_tests()

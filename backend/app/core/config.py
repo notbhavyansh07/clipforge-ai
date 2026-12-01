@@ -1,5 +1,7 @@
 import os
+import base64
 from typing import Dict
+from cryptography.fernet import Fernet
 
 def load_env_file():
     env_path = os.path.abspath(".env")
@@ -81,6 +83,14 @@ class Settings(BaseConfig):
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3000")
     YOUTUBE_API_KEY: str = os.getenv("YOUTUBE_API_KEY", "")
     GOOGLE_API_KEY: str = os.getenv("GOOGLE_API_KEY", "")
+    
+    # Fernet key for encrypted refresh token storage
+    # Generate at runtime if not set (only once per process)
+    _fernet_key_env = os.getenv("FERNET_KEY")
+    if _fernet_key_env:
+        FERNET_KEY = base64.urlsafe_b64decode(_fernet_key_env.ljust(32, b"=")[:32])
+    else:
+        FERNET_KEY = Fernet.generate_key()
 
     # Optional object storage (Cloudflare R2 / S3 / Supabase-compatible)
     S3_ENDPOINT_URL: str = os.getenv("S3_ENDPOINT_URL", "")

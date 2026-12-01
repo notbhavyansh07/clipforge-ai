@@ -79,3 +79,5 @@ ffprobe.exe
 .idea/
 .DS_Store
 Thumbs.db
+
+.env_fernet_key.txt
