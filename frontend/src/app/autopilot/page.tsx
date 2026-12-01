@@ -25,6 +25,7 @@ import {
 import { api } from '@/lib/api';
 import { AutopilotStatus, AutopilotSlot } from '@/lib/types';
 import AIModelHarnessModal from '@/components/AIModelHarnessModal';
+import TrendingClipDigest from '@/components/TrendingClipDigest';
 
 export default function AutoPilotPage() {
   const [status, setStatus] = useState<AutopilotStatus | null>(null);
@@ -195,13 +196,10 @@ export default function AutoPilotPage() {
                 <span>Scheduled Auto-Pilot</span>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-800 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  3 UPLOADS/DAY TARGET
+                  3 SHORTS / DAY
                 </span>
               </h1>
             </div>
-            <p className="text-xs text-gray-400 mt-0.5">
-              Persistent backend lineup with one dedupe-checked clip per scheduled peak window; unattended publishing requires the server cron and OAuth configuration.
-            </p>
           </div>
         </div>
 
@@ -268,60 +266,17 @@ export default function AutoPilotPage() {
 
       {/* Daily 3-Slot Peak Viral Schedule Radar */}
       <div className="space-y-4">
-        {agentLoop?.pipeline && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 p-3 rounded-2xl bg-[#10121e] border border-purple-900/50 text-[11px] font-mono">
-            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
-              <div className="text-gray-400 text-[10px]">1. RESEARCH</div>
-              <div className="text-emerald-400 font-bold">{agentLoop.pipeline.research_outliers} Outliers</div>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
-              <div className="text-gray-400 text-[10px]">2. HOOK BANK</div>
-              <div className="text-purple-300 font-bold">{agentLoop.pipeline.hook_bank_count} Proven Hooks</div>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
-              <div className="text-gray-400 text-[10px]">3. FRAME QA</div>
-              <div className="text-cyan-300 font-bold">36-Frame 9:16</div>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
-              <div className="text-gray-400 text-[10px]">4. 3-DAY HITS</div>
-              <div className="text-amber-300 font-bold">{agentLoop.pipeline.hits_count} Hits → Remakes</div>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
-              <div className="text-gray-400 text-[10px]">5. LESSONS</div>
-              <div className="text-pink-300 font-bold">{agentLoop.pipeline.lessons_count} Active Rules</div>
-            </div>
-            <div className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-gray-800/80">
-              <div className="text-gray-400 text-[10px]">6. TELEGRAM</div>
-              <div className={`font-bold ${agentLoop.pipeline.telegram_configured ? 'text-emerald-400' : 'text-gray-400'}`}>
-                {agentLoop.pipeline.telegram_configured ? 'Connected' : 'Auto-Approve'}
-              </div>
-            </div>
-          </div>
-        )}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <Clock className="w-5 h-5 text-purple-400" />
               <span>Daily 3-Slot YouTube Peak Viral Schedule</span>
             </h2>
-            <p className="text-xs text-gray-400">
-              The server cron publishes at most one ready, deduplicated clip per due slot.
-            </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={handleTriggerHeartbeat}
-              disabled={heartbeating}
-              className="text-xs font-mono text-indigo-300 bg-indigo-950/70 hover:bg-indigo-900/70 px-3 py-1 rounded-xl border border-indigo-800 flex items-center gap-1.5 transition"
-              title="Backend Paperclip 4-Agent Squad Status"
-            >
-              <Cpu className={`w-3.5 h-3.5 text-indigo-400 ${heartbeating ? 'animate-spin' : ''}`} />
-              <span>{squadData?.active_agents || 4} Backend Agents Online</span>
-            </button>
             <span className="text-xs font-mono text-emerald-400 bg-emerald-950/80 px-3 py-1 rounded-xl border border-emerald-800 flex items-center gap-1.5 font-bold">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>IST Clock: {currentTimeStr || '11:28:00 AM'}</span>
+              <span>IST: {currentTimeStr || '11:28:00 AM'}</span>
             </span>
             <span className="text-xs font-mono text-purple-300 bg-purple-950/80 px-3 py-1 rounded-xl border border-purple-800">
               {status?.channel_title || '@salviashu02'}
@@ -644,6 +599,9 @@ export default function AutoPilotPage() {
           </div>
         </div>
       )}
+
+      {/* Trending Clip Digest */}
+      <TrendingClipDigest compact />
 
       {/* Free Multi-Provider AI Harness Modal */}
       <AIModelHarnessModal

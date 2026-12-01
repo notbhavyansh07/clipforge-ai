@@ -896,16 +896,45 @@ export const api = {
       INITIAL_CLIPS.find((c) => c.id === id) ||
       null;
 
+    const usedSlotIds = new Set<string>();
+    const usedSlotPaths = new Set<string>();
+    const usedSlotTitles = new Set<string>();
+
+    const isTakenAcrossSlots = (c: Clip) => {
+      const p = (c.output_path || '').toLowerCase();
+      const t = normalizeTitle(c.title || '');
+      return (
+        usedSlotIds.has(c.id) ||
+        (Boolean(p) && usedSlotPaths.has(p)) ||
+        (Boolean(t) && usedSlotTitles.has(t))
+      );
+    };
+
+    const markUsedAcrossSlots = (c: Clip | null) => {
+      if (!c) return;
+      usedSlotIds.add(c.id);
+      if (c.output_path) usedSlotPaths.add(c.output_path.toLowerCase());
+      const t = normalizeTitle(c.title || '');
+      if (t) usedSlotTitles.add(t);
+    };
+
     const pickTodayAndTomorrow = (poolIds: string[]) => {
-      const len = poolIds.length;
-      const rotated = [...poolIds.slice(dayIndex % len), ...poolIds.slice(0, dayIndex % len)];
-      const resolved = rotated.map(findClipById).filter((c): c is Clip => Boolean(c));
+      const uniqueIds = Array.from(new Set(poolIds));
+      const len = Math.max(1, uniqueIds.length);
+      const rotated = [...uniqueIds.slice(dayIndex % len), ...uniqueIds.slice(0, dayIndex % len)];
+      const resolved = rotated
+        .map(findClipById)
+        .filter((c): c is Clip => Boolean(c))
+        .filter((c) => !isTakenAcrossSlots(c));
       // Filter out clips already uploaded on @salviashu02 OR marked published locally
       const fresh = resolved.filter((c) => c.status !== 'published' && !isAlreadyOnChannel(c));
       const todayClip = fresh[0] || resolved[0] || null;
+      markUsedAcrossSlots(todayClip);
+
       const todayNorm = normalizeTitle(todayClip?.title || '');
       const todayPath = todayClip?.output_path || '';
       const isDistinctFromToday = (c: Clip) =>
+        !isTakenAcrossSlots(c) &&
         c.id !== todayClip?.id &&
         (!todayPath || c.output_path !== todayPath) &&
         (!todayNorm || normalizeTitle(c.title || '') !== todayNorm);
@@ -914,6 +943,7 @@ export const api = {
         resolved.find(isDistinctFromToday) ||
         resolved[1] ||
         todayClip;
+      markUsedAcrossSlots(tomorrowClip);
       return { todayClip, tomorrowClip };
     };
 
@@ -940,16 +970,15 @@ export const api = {
     ]);
 
     const { todayClip: todayTrend, tomorrowClip: tomorrowTrend } = pickTodayAndTomorrow([
-      ...digestClips.map((c) => c.id),
+      'clip-trend-mrbeast-squid',
+      'clip-trend-01-mrbeast',
+      'clip-tomorrow-trend-yacht',
       'clip-trend-02-crowd',
       'clip-trend-03-supercar',
       'clip-inc-03-nitro',
       'clip-inc-05-map',
-      'clip-inc-14-yacht',
       'clip-inc-01-reveal',
-      'clip-tomorrow-trend-yacht',
-      'clip-trend-01-mrbeast',
-      'clip-trend-mrbeast-squid',
+      ...digestClips.map((c) => c.id),
     ]);
 
     let slots = [
