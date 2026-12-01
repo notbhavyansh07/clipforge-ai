@@ -165,19 +165,43 @@ export default function ClipEditorPage() {
     }
   }, [thumbnailStyle]);
 
-  const playVoicePreview = () => {
+  const playVoicePreview = async () => {
     if (typeof window === 'undefined') return;
-    if (!('speechSynthesis' in window)) {
-      alert('Speech synthesis is not supported in this browser.');
-      return;
-    }
-    window.speechSynthesis.cancel();
+    window.speechSynthesis?.cancel();
     if (isVoicePlaying) {
       setIsVoicePlaying(false);
       return;
     }
 
     const text = clipHook || selectedClip?.hook_text || selectedClip?.title || 'Wait for this viral moment!';
+
+    // 1. Try Voicebox (jamiepine/voicebox) local/self-hosted AI voice studio first
+    try {
+      setIsVoicePlaying(true);
+      const vbRes = await fetch('/api/v1/ai/voiceover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, style: voiceHookStyle }),
+      });
+      if (vbRes.ok) {
+        const vbData = await vbRes.json();
+        if (vbData?.provider === 'voicebox' && vbData?.audio_base64) {
+          const audio = new Audio(`data:${vbData.mime_type || 'audio/wav'};base64,${vbData.audio_base64}`);
+          audio.onended = () => setIsVoicePlaying(false);
+          audio.onerror = () => setIsVoicePlaying(false);
+          await audio.play();
+          return;
+        }
+      }
+    } catch {}
+
+    // 2. Fallback to browser SpeechSynthesis if Voicebox studio is offline
+    if (!('speechSynthesis' in window)) {
+      setIsVoicePlaying(false);
+      alert('Speech synthesis is not supported in this browser.');
+      return;
+    }
+
     const utterance = new SpeechSynthesisUtterance(text);
 
     if (voiceHookStyle === 'hype') {

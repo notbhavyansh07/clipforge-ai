@@ -94,17 +94,23 @@ export const ShortsComposition: React.FC<ShortsCompositionProps> = ({
   // Retention progress bar at top of video
   const progressPercent = (frame / durationInFrames) * 100;
 
-  // Dynamic Punch-In Zoom on Hook & Word Beats (real viral Shorts pacing)
+  // Dynamic Camera Motion (Dolly Zoom + Subtle Handheld Pan/Beat Shake)
   const hookZoom = renderOptions.enable_punch_in_zoom
-    ? interpolate(frame, [0, fps * 2, durationInFrames], [1.08, 1.0, 1.05], {
+    ? interpolate(frame, [0, fps * 2, durationInFrames], [1.09, 1.02, 1.06], {
         extrapolateLeft: 'clamp',
         extrapolateRight: 'clamp',
       })
     : 1;
   const wordBeatZoom = renderOptions.enable_punch_in_zoom
-    ? interpolate(bounce, [0, 1], [1.03, 1.0])
+    ? interpolate(bounce, [0, 1], [1.035, 1.0])
     : 1;
   const dynamicZoom = Number((hookZoom * wordBeatZoom).toFixed(4));
+  const cameraPanX = renderOptions.enable_punch_in_zoom
+    ? Number((Math.sin(frame / 18) * 6).toFixed(2))
+    : 0;
+  const cameraPanY = renderOptions.enable_punch_in_zoom
+    ? Number((Math.cos(frame / 24) * 4).toFixed(2))
+    : 0;
 
   // Viral Color Grading
   const videoFilter =
@@ -245,7 +251,7 @@ export const ShortsComposition: React.FC<ShortsCompositionProps> = ({
                 height: '100%',
                 objectFit: 'cover',
                 objectPosition: 'center 88%',
-                transform: `scale(${dynamicZoom})`,
+                transform: `translate(${cameraPanX}px, ${cameraPanY}px) scale(${dynamicZoom})`,
                 filter: videoFilter,
               }}
             />
@@ -260,7 +266,7 @@ export const ShortsComposition: React.FC<ShortsCompositionProps> = ({
               width: '100%',
               height: '100%',
               objectFit: 'cover',
-              transform: `scale(${dynamicZoom})`,
+              transform: `translate(${cameraPanX}px, ${cameraPanY}px) scale(${dynamicZoom})`,
               filter: videoFilter,
             }}
           />
