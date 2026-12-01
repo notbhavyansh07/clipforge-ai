@@ -207,3 +207,78 @@ class FFmpegPipelineService:
             }
         except Exception as e:
             return {"passed": False, "frames_checked": 0, "error": str(e)}
+
+    @staticmethod
+    def generate_ass_subtitles(
+        words: List[Dict[str, Any]],
+        output_ass_path: str,
+        preset: str = "karaoke-bold",
+    ) -> str:
+        """
+        Generate word-by-word animated ASS kinetic captions (kinetic-pop, karaoke-bold, clean-bottom)
+        inspired by youtube-automation-agent.
+        """
+        os.makedirs(os.path.dirname(output_ass_path), exist_ok=True)
+        primary = "&H00FFFFFF"
+        highlight = "&H0015CCFA" if preset != "kinetic-pop" else "&H00FFFF00"
+        header = (
+            "[Script Info]\n"
+            "ScriptType: v4.00+\n"
+            "PlayResX: 1080\n"
+            "PlayResY: 1920\n\n"
+            "[V4+ Styles]\n"
+            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+            f"Style: Default,Montserrat,78,{primary},&H000000FF,&H00000000,&H99000000,-1,0,0,0,100,100,2,0,1,6,3,2,60,60,360,1\n\n"
+            "[Events]\n"
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        )
+
+        def fmt_time(sec: float) -> str:
+            h = int(sec // 3600)
+            m = int((sec % 3600) // 60)
+            s = sec % 60
+            return f"{h}:{m:02d}:{s:05.2f}"
+
+        events = []
+        for idx, item in enumerate(words):
+            start = max(0.0, float(item.get("start", 0.0)))
+            end = max(start + 0.25, float(item.get("end", start + 0.5)))
+            word = str(item.get("word", "")).strip().upper()
+            if not word:
+                continue
+            prev_w = str(words[idx - 1].get("word", "")).strip().upper() if idx > 0 else ""
+            next_w = str(words[idx + 1].get("word", "")).strip().upper() if idx + 1 < len(words) else ""
+            line = " ".join(p for p in [prev_w, f"{{\\c{highlight}\\fscx115\\fscy115}}{word}{{\\c{primary}\\fscx100\\fscy100}}", next_w] if p)
+            events.append(f"Dialogue: 0,{fmt_time(start)},{fmt_time(end)},Default,,0,0,0,,{line}")
+
+        with open(output_ass_path, "w", encoding="utf-8") as fh:
+            fh.write(header + "\n".join(events) + "\n")
+        return output_ass_path
+
+    @staticmethod
+    def mix_bgm_with_ducking(
+        video_path: str,
+        bgm_path: str,
+        output_path: str,
+        bgm_volume: float = 0.18,
+        ffmpeg_bin: Optional[str] = None,
+    ) -> bool:
+        """Mix background music under speech using FFmpeg sidechaincompress auto-ducking."""
+        bin_path = ffmpeg_bin or settings.FFMPEG_PATH
+        if not os.path.exists(bgm_path):
+            return False
+        cmd = [
+            bin_path, "-y",
+            "-i", video_path,
+            "-stream_loop", "-1", "-i", bgm_path,
+            "-filter_complex",
+            f"[1:a]volume={bgm_volume}[bgm];[bgm][0:a]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=250[ducked];[0:a][ducked]amix=inputs=2:duration=first[aout]",
+            "-map", "0:v", "-map", "[aout]",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+            "-shortest", output_path,
+        ]
+        try:
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120)
+            return res.returncode == 0 and os.path.exists(output_path)
+        except Exception:
+            return False

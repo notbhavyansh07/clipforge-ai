@@ -46,6 +46,10 @@ function scoreItem(item: any) {
   const views_per_hour = views / hours;
   const engagement_ratio = (likes + comments) / Math.max(views, 1);
   const comment_burst = comments / hours;
+  const breakout_multiplier = Number(Math.min(25, views_per_hour / 2500).toFixed(2));
+  const freshness_score = Number(Math.max(0, 100 - hours * 1.4).toFixed(1));
+  const opportunity_tier =
+    breakout_multiplier >= 5 ? 'MEGA OUTLIER (5x+)' : breakout_multiplier >= 2.5 ? 'BREAKOUT (2.5x+)' : 'TRENDING';
   const virality_score = views_per_hour * 0.45 + engagement_ratio * 8_000_000 * 0.35 + comment_burst * 0.2;
   const duration = parseIsoDuration(item.contentDetails?.duration || '');
   return {
@@ -61,6 +65,9 @@ function scoreItem(item: any) {
     views_per_hour,
     engagement_ratio,
     comment_burst,
+    breakout_multiplier,
+    freshness_score,
+    opportunity_tier,
     virality_score,
     duration_seconds: duration,
     is_short: duration > 0 && duration <= 60,

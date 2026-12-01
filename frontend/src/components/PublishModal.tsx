@@ -428,6 +428,14 @@ export default function PublishModal({ clip, video, isOpen, onClose, onSuccess }
                 className="w-full bg-[#161826] border border-gray-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-purple-500 transition"
                 required
               />
+              <div className="flex items-center justify-between mt-1 text-[10px] font-mono">
+                <span className={title.length <= 58 ? 'text-emerald-400' : 'text-amber-400'}>
+                  {title.length <= 58
+                    ? `Mobile Shorts Feed OK (${title.length}/58 chars)`
+                    : `Mobile Feed truncates after 58 chars (${title.length}/58)`}
+                </span>
+                <span className="text-gray-500">Preview: {title.slice(0, 55)}{title.length > 55 ? '...' : ''}</span>
+              </div>
             </div>
 
             {/* Description Input */}
@@ -471,14 +479,40 @@ export default function PublishModal({ clip, video, isOpen, onClose, onSuccess }
             )}
 
             {/* Action Buttons */}
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-800">
+            <div className="flex items-center justify-between gap-2 pt-3 border-t border-gray-800 flex-wrap">
               <button
                 type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-400 hover:text-white transition"
+                onClick={async () => {
+                  try {
+                    const res = await fetch(`/api/v1/clips/${clip.id}/export-pack`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        title,
+                        hook_text: clip.hook_text,
+                        description,
+                        tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
+                      }),
+                    });
+                    const data = await res.json();
+                    downloadFile(`${clip.id}_export_pack_10lang.json`, JSON.stringify(data, null, 2), 'application/json');
+                  } catch {}
+                }}
+                className="px-3.5 py-2 rounded-xl text-[11px] font-mono font-bold bg-[#161826] hover:bg-[#1e2236] text-cyan-300 border border-cyan-500/30 transition flex items-center gap-1.5"
+                title="Download 5-Platform Distribution Pack + 10-Language Localizations + SRT"
               >
-                Cancel
+                <Download className="w-3.5 h-3.5" />
+                <span>5-Platform + 10-Lang Pack</span>
               </button>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-400 hover:text-white transition"
+                >
+                  Cancel
+                </button>
               <button
                 type="submit"
                 disabled={loading}
@@ -496,6 +530,7 @@ export default function PublishModal({ clip, video, isOpen, onClose, onSuccess }
                   </>
                 )}
               </button>
+              </div>
             </div>
           </form>
         )}
