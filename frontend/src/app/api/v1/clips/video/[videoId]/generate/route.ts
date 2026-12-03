@@ -228,6 +228,77 @@ const SPEED_SCENES: SceneTemplate[] = [
   },
 ];
 
+const TRENDING_SCENES: SceneTemplate[] = [
+  {
+    suffix: 'squid-redlight',
+    title: '🔴 MRBEAST: $456,000 SQUID GAME RED LIGHT GREEN LIGHT',
+    hook: '456 PEOPLE COMPETING FOR $456,000! 💰🚨',
+    location: 'Giant Doll Elimination Arena',
+    incident_type: 'Red Light Green Light Elimination',
+    start_time: 10,
+    duration: 15,
+    virality_score: 99.9,
+    video_file: 'clip-trend-mrbeast-squid',
+    framing: 'fill_player_track',
+    captions: [
+      { word: 'RED LIGHT!! 🔴', start: 0, end: 1.6 },
+      { word: '$456,000 ON THE LINE! 💰', start: 1.6, end: 3.8 },
+    ],
+    emojis: ['🔴', '💰', '😱'],
+  },
+  {
+    suffix: 'squid-dalgona',
+    title: '🍪 DALGONA HONEYCOMB NEEDLE SURVIVAL CRUNCH',
+    hook: 'ONE CRACK AND YOU ARE ELIMINATED! 🍪😱',
+    location: 'Honeycomb Playground',
+    incident_type: 'Dalgona Candy Precision Survival',
+    start_time: 35,
+    duration: 15,
+    virality_score: 99.5,
+    video_file: 'clip-trend-mrbeast-squid',
+    framing: 'fill_player_track',
+    captions: [
+      { word: 'DO NOT CRACK IT! 🍪', start: 0, end: 1.8 },
+      { word: 'SECONDS LEFT!! ⏱️', start: 1.8, end: 4.0 },
+    ],
+    emojis: ['🍪', '😱', '⏱️'],
+  },
+  {
+    suffix: 'squid-glass',
+    title: '🌉 50FT GLASS BRIDGE DROP & CLIMAX TENSION',
+    hook: 'TEMPERED GLASS OR NORMAL GLASS?! 🌉💥',
+    location: 'Suspended Glass Skybridge',
+    incident_type: 'Glass Bridge 50ft Plunge',
+    start_time: 60,
+    duration: 15,
+    virality_score: 99.7,
+    video_file: 'clip-trend-mrbeast-squid',
+    framing: 'fill_player_track',
+    captions: [
+      { word: 'LEFT OR RIGHT?! 🌉', start: 0, end: 1.7 },
+      { word: '50 FOOT DROP!! 💥', start: 1.7, end: 4.0 },
+    ],
+    emojis: ['🌉', '💥', '😰'],
+  },
+  {
+    suffix: 'squid-cash',
+    title: '💵 FINAL $456,000 GIANT PIGGY BANK CASH DROP',
+    hook: 'LITERAL MILLIONS DROPPING FROM THE CEILING! 💵',
+    location: 'Giant Glass Piggy Bank Ceiling',
+    incident_type: '$456,000 Cash Drop Celebration',
+    start_time: 85,
+    duration: 15,
+    virality_score: 99.6,
+    video_file: 'clip-trend-mrbeast-squid',
+    framing: 'fill_player_track',
+    captions: [
+      { word: 'HALF A MILLION DOLLARS! 💵', start: 0, end: 1.8 },
+      { word: 'WINNER TAKES ALL! 🏆', start: 1.8, end: 4.0 },
+    ],
+    emojis: ['💵', '🏆', '🔥'],
+  },
+];
+
 const GENERAL_VIRAL_SCENES: SceneTemplate[] = [
   {
     suffix: 'crowd-ai',
@@ -316,6 +387,11 @@ export async function POST(
     } = body;
 
     const vidId = params.videoId;
+    const isTrending =
+      vidId === 'vid-trending-daily-viral' ||
+      creatorName.toLowerCase().includes('mrbeast') ||
+      videoTitle.toLowerCase().includes('mrbeast') ||
+      videoTitle.toLowerCase().includes('trending');
     const isSpeed =
       vidId === 'vid-speed-gta-crash' ||
       creatorName.toLowerCase().includes('speed') ||
@@ -325,7 +401,9 @@ export async function POST(
       creatorName.toLowerCase().includes('carry') ||
       videoTitle.toLowerCase().includes('carry');
 
-    const bank = isSpeed
+    const bank = isTrending
+      ? TRENDING_SCENES
+      : isSpeed
       ? SPEED_SCENES
       : isCarry
       ? CARRY_SCENES

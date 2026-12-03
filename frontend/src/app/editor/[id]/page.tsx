@@ -376,7 +376,7 @@ export default function ClipEditorPage() {
     if (isCarryProject && (c.thumbnail_path?.includes('clip-speed') || c.output_path?.includes('clip-speed') || c.tags?.some((t) => t.toLowerCase().includes('speed')) || c.id.startsWith('clip-trend-'))) {
       return false;
     }
-    if (isTrendingProject && (c.id.startsWith('clip-inc-') || c.id.startsWith('clip-speed-') || c.thumbnail_path?.includes('clip-inc') || c.thumbnail_path?.includes('clip-speed'))) {
+    if (isTrendingProject && (c.id.startsWith('clip-inc-') || c.id.startsWith('clip-speed-') || c.thumbnail_path?.includes('clip-inc') || c.thumbnail_path?.includes('clip-speed') || c.output_path?.includes('clip-inc') || c.output_path?.includes('clip-speed'))) {
       return false;
     }
     return true;
