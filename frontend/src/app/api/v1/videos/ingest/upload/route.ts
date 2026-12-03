@@ -2,15 +2,30 @@ import { NextResponse } from 'next/server';
 
 export async function POST(request: Request) {
   try {
-    const formData = await request.formData();
-    const file = formData.get('file') as File | null;
-    const creatorName = (formData.get('creator_name') as string) || 'Local Upload';
-    const creatorUrl = (formData.get('creator_url') as string) || undefined;
-    const hasPermission = formData.get('has_permission') !== 'false';
+    const contentType = request.headers.get('content-type') || '';
+    let fileName = 'Uploaded Video Project';
+    let creatorName = 'Local Upload';
+    let creatorUrl: string | undefined;
+    let hasPermission = true;
+
+    if (contentType.includes('application/json')) {
+      const body = await request.json().catch(() => ({}));
+      fileName = String(body?.filename || fileName);
+      creatorName = String(body?.creator_name || creatorName);
+      creatorUrl = body?.creator_url ? String(body.creator_url) : undefined;
+      hasPermission = body?.has_permission !== false;
+    } else {
+      const formData = await request.formData();
+      const file = formData.get('file') as File | null;
+      if (file?.name) fileName = file.name;
+      creatorName = (formData.get('creator_name') as string) || creatorName;
+      creatorUrl = (formData.get('creator_url') as string) || undefined;
+      hasPermission = formData.get('has_permission') !== 'false';
+    }
 
     const newVideo = {
       id: `vid-upload-${Date.now()}`,
-      title: file?.name ? file.name.replace(/\.[^/.]+$/, '') : 'Uploaded Video Project',
+      title: fileName.replace(/\.[^/.]+$/, ''),
       source_type: 'upload',
       duration: 120,
       fps: 60,

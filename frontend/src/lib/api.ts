@@ -272,34 +272,50 @@ export const api = {
   },
 
   async ingestUpload(formData: FormData): Promise<Video> {
+    const file = formData.get('file') as File | null;
+    const creatorName = (formData.get('creator_name') as string) || 'Local Upload';
+    const creatorUrl = (formData.get('creator_url') as string) || undefined;
+    const hasPermission = formData.get('has_permission') !== 'false';
+
+    // Send lightweight JSON metadata instead of streaming multi-hundred-MB MP4s through Render Free Tier
     try {
       const res = await fetch(`${BASE_URL}/videos/ingest/upload`, {
         method: 'POST',
-        body: formData,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: file?.name || 'Uploaded Video Project',
+          size_bytes: file?.size || 0,
+          creator_name: creatorName,
+          creator_url: creatorUrl,
+          has_permission: hasPermission,
+        }),
+        signal: AbortSignal.timeout(6000),
       });
       if (res.ok) {
         const result = await res.json();
+        await this.generateDiverseClips(result, 3, []);
         saveStoredVideos([result, ...getStoredVideos()]);
         return result;
       }
     } catch {}
 
-    const file = formData.get('file') as File | null;
     const newVideo: Video = {
       id: `vid-upload-${Date.now()}`,
-      title: file?.name || 'Uploaded Video Project',
+      title: file?.name ? file.name.replace(/\.[^/.]+$/, '') : 'Uploaded Video Project',
       source_type: 'upload',
       duration: 120,
-      fps: 30,
+      fps: 60,
       width: 1920,
       height: 1080,
-      has_permission: true,
-      creator_name: 'Local Upload',
+      has_permission: hasPermission,
+      creator_name: creatorName,
+      creator_url: creatorUrl,
       status: 'ready',
       is_live: false,
       created_at: new Date().toISOString(),
     };
     saveStoredVideos([newVideo, ...getStoredVideos()]);
+    await this.generateDiverseClips(newVideo, 3, []);
     return newVideo;
   },
 
