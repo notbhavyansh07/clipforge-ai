@@ -273,6 +273,18 @@ export const ShortsComposition: React.FC<ShortsCompositionProps> = ({
         </div>
       )}
 
+      {/* Cinematic Top & Bottom Scrim for Studio Caption Legibility */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.72) 100%)',
+          pointerEvents: 'none',
+          zIndex: 20,
+        }}
+      />
+
       {/* Opening 2.5s Viral Hook Overlay */}
       {hookBannerOpacity > 0.02 && (clip.hook_text || clip.title) && (
         <div
@@ -331,14 +343,9 @@ export const ShortsComposition: React.FC<ShortsCompositionProps> = ({
           }}
         >
           {renderOptions.caption_preset === 'karaoke_bold' ? (
-            // Hormozi Gold Style (Multi-layer 3D Shadow + Vibrant Pop)
+            // Studio Floating Hormozi/MrBeast Captions (Zero Box, Heavy Stroke + Gold Pop)
             <div
               style={{
-                backgroundColor: 'rgba(0, 0, 0, 0.92)',
-                padding: '18px 40px',
-                borderRadius: 24,
-                border: '4px solid #facc15',
-                boxShadow: '0 16px 48px rgba(0, 0, 0, 0.95), 0 0 25px rgba(250, 204, 21, 0.4)',
                 transform: `scale(${wordScale})`,
                 transition: 'transform 0.06s cubic-bezier(0.34, 1.56, 0.64, 1)',
                 maxWidth: '92%',
@@ -350,10 +357,13 @@ export const ShortsComposition: React.FC<ShortsCompositionProps> = ({
                   color: '#facc15',
                   fontFamily: 'Montserrat, Impact, system-ui, -apple-system, sans-serif',
                   fontWeight: 900,
-                  fontSize: 56,
+                  fontSize: 64,
+                  lineHeight: 1.1,
                   textTransform: 'uppercase',
-                  letterSpacing: '3px',
-                  textShadow: '3px 3px 0px #000, -2px -2px 0px #000, 2px -2px 0px #000, -2px 2px 0px #000, 0px 6px 16px rgba(0,0,0,0.9)',
+                  letterSpacing: '2px',
+                  WebkitTextStroke: '3px #000000',
+                  textShadow:
+                    '0 4px 0 #000, 0 8px 24px rgba(0,0,0,0.95), 0 0 18px rgba(250,204,21,0.35)',
                   display: 'inline-block',
                 }}
               >
