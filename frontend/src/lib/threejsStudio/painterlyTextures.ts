@@ -13,6 +13,9 @@ function finalizeTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1): T
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.repeat.set(repeatX, repeatY);
   tex.needsUpdate = true;
   return tex;

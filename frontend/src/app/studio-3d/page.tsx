@@ -25,6 +25,7 @@ import {
   type StoryPresetId,
 } from '@/lib/threejsStudio/storyboard';
 import {
+  getAudioCaptureStream,
   getRankedVoices,
   playShotEffect,
   speakNarrationLine,
@@ -62,6 +63,7 @@ export default function Studio3DPage() {
     act: STORY_PRESETS['prison-bank'].shots[0].act,
     shotId: STORY_PRESETS['prison-bank'].shots[0].id,
     shotProgress: 0,
+    shotDurationSec: STORY_PRESETS['prison-bank'].shots[0].endTime - STORY_PRESETS['prison-bank'].shots[0].startTime,
   });
 
   const timeRef = useRef(0);
@@ -120,7 +122,8 @@ export default function Studio3DPage() {
             speakNarrationLine(
               nextState.narration,
               voicePersonaRef.current,
-              voiceNameRef.current
+              voiceNameRef.current,
+              nextState.shotDurationSec
             );
           }
         }
@@ -214,7 +217,15 @@ export default function Studio3DPage() {
     const ctx = exportCanvas.getContext('2d')!;
 
     const stream = exportCanvas.captureStream(30);
-    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+    const audioStream = getAudioCaptureStream();
+    if (audioStream) {
+      for (const track of audioStream.getAudioTracks()) {
+        stream.addTrack(track);
+      }
+    }
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+      ? 'video/webm;codecs=vp9,opus'
+      : MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
       ? 'video/webm;codecs=vp9'
       : 'video/webm';
     const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000 });
@@ -241,11 +252,17 @@ export default function Studio3DPage() {
     const fps = 30;
     const totalFrames = Math.ceil(duration * fps);
 
+    let prevExportShot = '';
     for (let f = 0; f <= totalFrames; f++) {
       const t = (f / totalFrames) * duration;
       const state = engine.renderAtTime(t);
       timeRef.current = t;
       setFrameState(state);
+
+      if (state.shotId !== prevExportShot) {
+        prevExportShot = state.shotId;
+        playShotEffect(state.act, activeStory.style);
+      }
 
       ctx.drawImage(glCanvas, 0, 0, 1080, 1920);
 

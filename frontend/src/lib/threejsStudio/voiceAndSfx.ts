@@ -8,19 +8,36 @@ const PERSONA_TUNING: Record<VoicePersona, { rate: number; pitch: number }> = {
 };
 
 let sharedAudioCtx: AudioContext | null = null;
+let sharedStreamDest: MediaStreamAudioDestinationNode | null = null;
 
-function getAudioCtx(): AudioContext | null {
+function getAudioNodes(): { ctx: AudioContext; dest: MediaStreamAudioDestinationNode } | null {
   if (typeof window === 'undefined') return null;
   if (!sharedAudioCtx) {
     const Ctx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (Ctx) sharedAudioCtx = new Ctx();
+    if (Ctx) {
+      sharedAudioCtx = new Ctx();
+      sharedStreamDest = sharedAudioCtx.createMediaStreamDestination();
+    }
   }
   if (sharedAudioCtx && sharedAudioCtx.state === 'suspended') {
     sharedAudioCtx.resume().catch(() => {});
   }
-  return sharedAudioCtx;
+  if (!sharedAudioCtx || !sharedStreamDest) return null;
+  return { ctx: sharedAudioCtx, dest: sharedStreamDest };
+}
+
+export function getAudioCaptureStream(): MediaStream | null {
+  const nodes = getAudioNodes();
+  return nodes ? nodes.dest.stream : null;
+}
+
+function connectAndPlay(node: AudioNode): void {
+  const nodes = getAudioNodes();
+  if (!nodes) return;
+  node.connect(nodes.ctx.destination);
+  node.connect(nodes.dest);
 }
 
 /**
@@ -44,17 +61,16 @@ export function getRankedVoices(): SpeechSynthesisVoice[] {
 }
 
 /**
- * Speaks narration cleanly: tries ClipForge's /api/v1/ai/voiceover (Voicebox) first,
- * then falls back to the highest-ranked neural browser voice.
+ * Speaks narration cleanly, pacing speech rate to fit inside the shot's exact duration.
  */
 export async function speakNarrationLine(
   text: string,
   persona: VoicePersona,
-  preferredVoiceName?: string
+  preferredVoiceName?: string,
+  shotDurationSec = 2.8
 ): Promise<void> {
   if (!text.trim()) return;
 
-  // Try Voicebox / backend human TTS first if running
   try {
     const res = await fetch('/api/v1/ai/voiceover', {
       method: 'POST',
@@ -86,22 +102,26 @@ export async function speakNarrationLine(
   if (chosen) utter.voice = chosen;
 
   const tuning = PERSONA_TUNING[persona];
-  utter.rate = tuning.rate;
+  // Auto-fit rate so ~2.6 words/sec fits comfortably inside shotDurationSec
+  const words = text.trim().split(/\s+/).length;
+  const targetRate = words / Math.max(1.4, shotDurationSec - 0.25) / 2.5;
+  utter.rate = Math.max(0.9, Math.min(1.38, tuning.rate * Math.max(1, targetRate)));
   utter.pitch = tuning.pitch;
   window.speechSynthesis.speak(utter);
 }
 
 /**
- * Synthesizes cinematic whoosh / impact / heartbeat / ding SFX via Web Audio API.
+ * Synthesizes cinematic whoosh / impact / heartbeat / ding SFX and routes to speakers + export stream.
  */
 export function playShotEffect(actLabel: string, styleId: string): void {
-  const ctx = getAudioCtx();
-  if (!ctx) return;
+  const nodes = getAudioNodes();
+  if (!nodes) return;
+  const { ctx } = nodes;
 
   const now = ctx.currentTime;
   const upper = actLabel.toUpperCase();
 
-  // Soft filtered whoosh on every cut
+  // Filtered cut whoosh
   const bufferSize = Math.floor(ctx.sampleRate * 0.16);
   const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
   const data = noiseBuffer.getChannelData(0);
@@ -123,10 +143,10 @@ export function playShotEffect(actLabel: string, styleId: string): void {
 
   noise.connect(filter);
   filter.connect(whooshGain);
-  whooshGain.connect(ctx.destination);
+  connectAndPlay(whooshGain);
   noise.start(now);
 
-  // Bass impact on TWIST / CUTAWAY / ALARM / HOOK
+  // Bass impact on TWIST / ALARM / HOOK
   if (upper.includes('TWIST') || upper.includes('ALARM') || upper.includes('HOOK')) {
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
@@ -136,7 +156,7 @@ export function playShotEffect(actLabel: string, styleId: string): void {
     g.gain.setValueAtTime(0.22, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
     osc.connect(g);
-    g.connect(ctx.destination);
+    connectAndPlay(g);
     osc.start(now);
     osc.stop(now + 0.25);
   }
@@ -152,7 +172,7 @@ export function playShotEffect(actLabel: string, styleId: string): void {
       hg.gain.setValueAtTime(0.18, now + offset);
       hg.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
       hb.connect(hg);
-      hg.connect(ctx.destination);
+      connectAndPlay(hg);
       hb.start(now + offset);
       hb.stop(now + offset + 0.13);
     }
@@ -168,7 +188,7 @@ export function playShotEffect(actLabel: string, styleId: string): void {
     dg.gain.setValueAtTime(0.08, now + 0.04);
     dg.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
     ding.connect(dg);
-    dg.connect(ctx.destination);
+    connectAndPlay(dg);
     ding.start(now + 0.04);
     ding.stop(now + 0.27);
   }

@@ -281,7 +281,11 @@ function drawOutfitDetails(
 
 export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDrawOptions): void {
   const ctx = canvas.getContext('2d')!;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const scaleFactor = canvas.width / 512;
+  ctx.scale(scaleFactor, scaleFactor);
 
   const swing = Math.sin(opts.phase * Math.PI * 2);
   const breath = Math.sin(opts.phase * Math.PI * 4) * 2.5;
@@ -609,6 +613,7 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
 
   drawEyes(ctx, cx, headY - 8, opts.eyeMode, opts.phase);
   drawMouth(ctx, cx, headY + 34, opts.mouthMode, opts.phase);
+  ctx.restore();
 }
 
 export function createStickmanTexture(opts: StickmanDrawOptions): {
@@ -616,12 +621,15 @@ export function createStickmanTexture(opts: StickmanDrawOptions): {
   texture: THREE.CanvasTexture;
 } {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 1024;
+  canvas.width = 1024;
+  canvas.height = 2048;
   drawStickmanToCanvas(canvas, opts);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return { canvas, texture };
 }

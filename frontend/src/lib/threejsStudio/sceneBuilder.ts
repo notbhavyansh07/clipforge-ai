@@ -25,6 +25,7 @@ export interface StudioFrameState {
   act: string;
   shotId: string;
   shotProgress: number;
+  shotDurationSec: number;
 }
 
 export interface StudioEngine {
@@ -363,6 +364,30 @@ export function createStudioEngine(
     const vaultPoint = new THREE.PointLight('#FDE047', 12, 9);
     vaultPoint.position.set(10.2, 3.2, 0.5);
     prisonGroup.add(vaultPoint);
+
+    // Wall shelf with tin cup & diary book + cell padlock
+    const shelf = makeBox(1.1, 0.08, 0.35, new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.4 }));
+    shelf.position.set(1.2, 1.65, -2.45);
+    prisonGroup.add(shelf);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.2, 12), new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.7 }));
+    cup.position.set(0.95, 1.79, -2.42);
+    prisonGroup.add(cup);
+    const diary = makeBox(0.28, 0.08, 0.22, new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.8 }));
+    diary.position.set(1.38, 1.73, -2.42);
+    prisonGroup.add(diary);
+
+    // Underground Lantern + Boulders
+    const lantern = makeBox(0.22, 0.34, 0.22, new THREE.MeshStandardMaterial({ color: '#FACC15', emissive: '#F59E0B', emissiveIntensity: 0.85 }));
+    lantern.position.set(4.5, -1.22, 0.92);
+    prisonGroup.add(lantern);
+    for (const [rx, rz] of [
+      [2.9, 0.82],
+      [6.1, 0.86],
+    ]) {
+      const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.95 }));
+      boulder.position.set(rx, -2.18, rz);
+      prisonGroup.add(boulder);
+    }
 
     const tunnelLantern = new THREE.PointLight('#FBBF24', 12, 9);
     tunnelLantern.position.set(4.5, -1.2, 1.8);
@@ -981,6 +1006,7 @@ export function createStudioEngine(
       act: shot.act,
       shotId: shot.id,
       shotProgress: localAlpha,
+      shotDurationSec: Math.max(0.5, shot.endTime - shot.startTime),
     };
   }
 
