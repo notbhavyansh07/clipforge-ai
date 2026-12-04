@@ -414,11 +414,18 @@ export const api = {
     } catch {}
 
     // Fallback: generate clips locally without backend if API fails/times out
+    const isLocalUpload = video.source_type === 'upload' || video.id.startsWith('vid-upload-') || video.id.startsWith('vid-local-') || (video.creator_name || '').toLowerCase().includes('local upload');
     const isSpeed = video.id === 'vid-speed-gta-crash' || (video.creator_name || '').toLowerCase().includes('speed');
     const isCarry = video.id === 'a5d7460f-90e1-4e4e-9051-210d35430446' || (video.creator_name || '').toLowerCase().includes('carry');
     const isMrBeast = (video.creator_name || '').toLowerCase().includes('mrbeast') || (video.title || '').toLowerCase().includes('mrbeast');
 
     const LOCAL_POOLS = {
+      localUpload: [
+        { id_suffix: 'gta1', title: '🚨 NO WAY HE ESCAPED THAT HIGHWAY STING!', hook: '4-STAR ROADBLOCK — HE BOOSTED RIGHT THROUGH! 🔥', file: 'clip-local-01', start: 12, loc: 'Del Perro Freeway' },
+        { id_suffix: 'gta2', title: '💥 ZERO BRAKES OVER THE LOS SANTOS SKYLINE', hook: 'WAIT FOR THE MID-AIR FLIP AT THE END! 😱', file: 'clip-local-02', start: 40, loc: 'Downtown Los Santos Ramp' },
+        { id_suffix: 'gta3', title: '🎯 THEY THOUGHT HE WAS TRAPPED IN THE ALLEY', hook: 'CORNERED BY SWAT — WATCH THIS EXIT! 🔥', file: 'clip-local-03', start: 65, loc: 'Textile City Alleyway' },
+        { id_suffix: 'gta4', title: '🏔️ ONE SLIP ON THIS RIDGE = INSTANT WIPEOUT', hook: '1,000FT DROP WITH ZERO MARGIN FOR ERROR! 😱', file: 'clip-local-04', start: 90, loc: 'Mount Chiliad Ridge' },
+      ],
       speed: [
         { id_suffix: 'robotdog', title: '🐕‍🦺 ROBOT DOG FLAMETHROWER BLAST!', hook: 'BARKING FOR HIS LIFE! 💀🔥', file: 'clip-speed-robotdog', start: 5, loc: "Speed's Backyard Studio" },
         { id_suffix: 'ronaldo', title: '🐐 SPEED MEETS CRISTIANO RONALDO IRL!', hook: 'HE ACTUALLY STOPPED FOR SPEED! 😭', file: 'clip-speed-07-shock', start: 52, loc: 'Estádio da Luz VIP Gate' },
@@ -442,7 +449,7 @@ export const api = {
       ],
     };
 
-    const pool = isSpeed ? LOCAL_POOLS.speed : isCarry ? LOCAL_POOLS.carry : isMrBeast ? LOCAL_POOLS.trending : LOCAL_POOLS.general;
+    const pool = isLocalUpload ? LOCAL_POOLS.localUpload : isSpeed ? LOCAL_POOLS.speed : isCarry ? LOCAL_POOLS.carry : isMrBeast ? LOCAL_POOLS.trending : LOCAL_POOLS.general;
     const usedMedia = new Set(existingMedia.map((m) => m.toLowerCase()));
     const candidates = pool.filter((p) => !usedMedia.has(`clips/${p.file}.mp4`));
     const picked = (candidates.length >= count ? candidates : pool).slice(0, count);

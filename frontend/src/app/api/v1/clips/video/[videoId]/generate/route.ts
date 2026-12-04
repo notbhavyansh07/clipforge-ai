@@ -299,6 +299,112 @@ const TRENDING_SCENES: SceneTemplate[] = [
   },
 ];
 
+const LOCAL_UPLOAD_SCENES: SceneTemplate[] = [
+  {
+    suffix: 'gta-highway-sting',
+    title: '🚨 NO WAY HE ESCAPED THAT HIGHWAY STING!',
+    hook: '4-STAR ROADBLOCK — HE BOOSTED RIGHT THROUGH! 🔥',
+    location: 'Del Perro Freeway',
+    incident_type: 'High-Speed Police Roadblock Breach',
+    start_time: 12,
+    duration: 28,
+    virality_score: 99.3,
+    video_file: 'clip-local-01',
+    framing: 'fill_player_track',
+    captions: [
+      { word: 'ROADBLOCK AHEAD! 🚨', start: 0, end: 1.6 },
+      { word: 'FULL THROTTLE!! 🔥', start: 1.6, end: 3.4 },
+      { word: 'CLEAN ESCAPE! 💀', start: 3.4, end: 5.5 },
+    ],
+    emojis: ['🚨', '🔥', '💀'],
+  },
+  {
+    suffix: 'gta-skyline-flip',
+    title: '💥 ZERO BRAKES OVER THE LOS SANTOS SKYLINE',
+    hook: 'WAIT FOR THE MID-AIR FLIP AT THE END! 😱',
+    location: 'Downtown Los Santos Ramp',
+    incident_type: 'Mid-Air Stunt Launch & Recovery',
+    start_time: 40,
+    duration: 25,
+    virality_score: 99.1,
+    video_file: 'clip-local-02',
+    framing: 'fill_player_track',
+    captions: [
+      { word: 'NO BRAKES! ⚡', start: 0, end: 1.5 },
+      { word: 'MID-AIR FLIP!! 😱', start: 1.5, end: 3.5 },
+    ],
+    emojis: ['💥', '😱', '🚀'],
+  },
+  {
+    suffix: 'gta-alley-ambush',
+    title: '🎯 THEY THOUGHT HE WAS TRAPPED IN THE ALLEY',
+    hook: 'CORNERED BY SWAT — WATCH THIS EXIT! 🔥',
+    location: 'Textile City Alleyway',
+    incident_type: 'Tactical Alley Ambush Escape',
+    start_time: 65,
+    duration: 24,
+    virality_score: 98.9,
+    video_file: 'clip-local-03',
+    framing: 'fill_player_track',
+    captions: [
+      { word: 'BOXED IN! 🎯', start: 0, end: 1.5 },
+      { word: 'CLUTCH TURNAROUND! 🔥', start: 1.5, end: 3.8 },
+    ],
+    emojis: ['🎯', '🔥', '🚨'],
+  },
+  {
+    suffix: 'gta-mount-chilliad',
+    title: '🏔️ ONE SLIP ON THIS RIDGE = INSTANT WIPEOUT',
+    hook: '1,000FT DROP WITH ZERO MARGIN FOR ERROR! 😱',
+    location: 'Mount Chiliad Ridge',
+    incident_type: 'Cliffside Precision Run',
+    start_time: 90,
+    duration: 26,
+    virality_score: 98.7,
+    video_file: 'clip-local-04',
+    framing: 'fill_player_track',
+    captions: [
+      { word: 'ON THE EDGE! 🏔️', start: 0, end: 1.6 },
+      { word: 'MILLIMETER SAVE! 😱', start: 1.6, end: 3.8 },
+    ],
+    emojis: ['🏔️', '😱', '⚡'],
+  },
+  {
+    suffix: 'gta-harbor-raid',
+    title: '💎 $100M HARBOR GETAWAY IN THE DARK',
+    hook: 'CHOPPER SPOTLIGHTS LOCKED ON — FULL SEND! 🚁',
+    location: 'Los Santos Harbor',
+    incident_type: 'Night Harbor Extraction',
+    start_time: 105,
+    duration: 22,
+    virality_score: 98.5,
+    video_file: 'clip-local-05',
+    framing: 'fill_player_track',
+    captions: [
+      { word: 'SPOTLIGHT ON! 🚁', start: 0, end: 1.6 },
+      { word: 'OUT OF RANGE! 💎', start: 1.6, end: 3.8 },
+    ],
+    emojis: ['💎', '🚁', '🔥'],
+  },
+  {
+    suffix: 'gta-desert-twist',
+    title: '🌵 THE LAST-SECOND PLOT TWIST IN SANDY SHORES',
+    hook: 'NOBODY SAW THIS ENDING COMING! 💀🔥',
+    location: 'Sandy Shores Airfield',
+    incident_type: 'Desert Airfield Twist Finale',
+    start_time: 120,
+    duration: 24,
+    virality_score: 99.0,
+    video_file: 'clip-local-06',
+    framing: 'fill_player_track',
+    captions: [
+      { word: 'WAIT FOR IT... 👀', start: 0, end: 1.6 },
+      { word: 'PLOT TWIST!! 💀', start: 1.6, end: 3.8 },
+    ],
+    emojis: ['🌵', '💀', '🔥'],
+  },
+];
+
 const GENERAL_VIRAL_SCENES: SceneTemplate[] = [
   {
     suffix: 'crowd-ai',
@@ -387,6 +493,10 @@ export async function POST(
     } = body;
 
     const vidId = params.videoId;
+    const isLocalUpload =
+      vidId.startsWith('vid-upload-') ||
+      vidId.startsWith('vid-local-') ||
+      creatorName.toLowerCase().includes('local upload');
     const isTrending =
       vidId === 'vid-trending-daily-viral' ||
       creatorName.toLowerCase().includes('mrbeast') ||
@@ -401,7 +511,9 @@ export async function POST(
       creatorName.toLowerCase().includes('carry') ||
       videoTitle.toLowerCase().includes('carry');
 
-    const bank = isTrending
+    const bank = isLocalUpload
+      ? LOCAL_UPLOAD_SCENES
+      : isTrending
       ? TRENDING_SCENES
       : isSpeed
       ? SPEED_SCENES

@@ -1,4 +1,4 @@
-import type { EyeMode, HairStyle, MouthMode, StickmanPose } from './stickmanRenderer';
+import type { EyeMode, HairStyle, MouthMode, StickmanPose, StickmanProp } from './stickmanRenderer';
 
 export type AnimationStyleId =
   | 'ricks-clips'
@@ -10,6 +10,8 @@ export type AnimationStyleId =
 export type StoryPresetId =
   | 'prison-bank'
   | 'space-flush'
+  | 'airport-man'
+  | 'tibet-planes'
   | 'kurzgesagt-blackhole'
   | 'geo-flight-path'
   | 'zack-heart-valve'
@@ -29,7 +31,7 @@ export const ANIMATION_STYLES: StyleMeta[] = [
     label: "Rick's Clips 2.5D",
     reference: '@ZelvaStudio / Ricks Clips',
     badgeColor: '#F59E0B',
-    description: '2D ink-outlined stickmen inside painterly-textured 3D sets & cutaways.',
+    description: '2D cel-shaded ink stickmen inside richly lit 3D sets & cutaways.',
   },
   {
     id: 'kurzgesagt',
@@ -68,7 +70,7 @@ export interface CharacterKeyframe {
   pose: StickmanPose;
   eyeMode: EyeMode;
   mouthMode: MouthMode;
-  prop?: 'spoon' | 'flashlight' | 'cash' | 'wrench' | 'none';
+  prop?: StickmanProp;
 }
 
 export interface ShotSpec {
@@ -175,7 +177,7 @@ export const STORY_PRESETS: Record<StoryPresetId, StoryPreset> = {
         startLookAt: [3.2, -0.4, 0],
         endLookAt: [5.4, -0.4, 0],
         rollDeg: 0,
-        hero: { x: 4.5, y: -1.65, z: 0.5, pose: 'walk', eyeMode: 'smug', mouthMode: 'smirk', prop: 'spoon' },
+        hero: { x: 4.5, y: -1.65, z: 0.5, pose: 'walk', eyeMode: 'smug', mouthMode: 'smirk', prop: 'flashlight' },
       },
       {
         id: 'pb-vault-breach',
@@ -223,7 +225,7 @@ export const STORY_PRESETS: Record<StoryPresetId, StoryPreset> = {
     id: 'space-flush',
     style: 'ricks-clips',
     title: "Why Astronauts Can't Flush in Space",
-    subtitle: 'Zero-G Cabin -> Warning Screen -> Vacuum Suction Unit',
+    subtitle: 'ISS Cabin -> Earth Porthole -> Vacuum Suction Unit',
     durationSec: 18,
     shots: [
       {
@@ -309,6 +311,185 @@ export const STORY_PRESETS: Record<StoryPresetId, StoryPreset> = {
         endLookAt: [2.5, 1.5, 0],
         rollDeg: 1.5,
         hero: { x: 2.5, y: 1.6, z: 0.5, pose: 'idle', eyeMode: 'smug', mouthMode: 'smirk', prop: 'none' },
+      },
+    ],
+  },
+  'airport-man': {
+    id: 'airport-man',
+    style: 'ricks-clips',
+    title: 'The Man Who Lived in an Airport for 18 Years',
+    subtitle: 'Terminal Gate -> Bench -> Passport Denied Screen',
+    durationSec: 16,
+    shots: [
+      {
+        id: 'am-1',
+        act: '01 HOOK',
+        startTime: 0,
+        endTime: 3.0,
+        caption: 'STUCK AT GATE B12',
+        narration: 'In 1988, one man walked into Paris Airport and could not leave for 18 years.',
+        startPos: [-0.2, 2.1, 5.4],
+        endPos: [0.0, 1.85, 3.8],
+        startLookAt: [0, 1.4, 0],
+        endLookAt: [0, 1.4, 0],
+        rollDeg: -2.0,
+        hero: { x: 0.0, y: 1.45, z: 0.3, pose: 'walk', eyeMode: 'normal', mouthMode: 'smile', prop: 'passport' },
+      },
+      {
+        id: 'am-2',
+        act: '02 SETUP',
+        startTime: 3.0,
+        endTime: 6.2,
+        caption: 'PASSPORT REJECTED',
+        narration: 'His refugee papers were stolen, so border control locked him in transit.',
+        startPos: [2.2, 2.0, 4.0],
+        endPos: [2.5, 1.95, 2.6],
+        startLookAt: [2.5, 2.0, -2.0],
+        endLookAt: [2.5, 2.0, -2.0],
+        rollDeg: 0,
+        hero: { x: 1.2, y: 1.45, z: 0.2, pose: 'panic', eyeMode: 'shock', mouthMode: 'open', prop: 'passport' },
+        secondary: {
+          visible: true,
+          x: 3.2,
+          y: 1.45,
+          z: 0.4,
+          pose: 'point',
+          eyeMode: 'squint',
+          mouthMode: 'grit',
+          torsoColor: '#1E3A8A',
+          hairStyle: 'cap',
+          badge: 'SEC',
+        },
+      },
+      {
+        id: 'am-3',
+        act: '03 TWIST',
+        startTime: 6.2,
+        endTime: 9.8,
+        caption: 'BENCH BECAME HOME',
+        narration: 'He slept on a red plastic bench and wrote his diary every morning.',
+        startPos: [-2.8, 1.9, 4.2],
+        endPos: [-1.8, 1.7, 2.9],
+        startLookAt: [-2.2, 1.1, -0.8],
+        endLookAt: [-2.2, 1.1, -0.8],
+        rollDeg: 2.0,
+        hero: { x: -2.2, y: 1.25, z: -0.4, pose: 'sit', eyeMode: 'smug', mouthMode: 'smile', prop: 'none' },
+      },
+      {
+        id: 'am-4',
+        act: '04 PROOF',
+        startTime: 9.8,
+        endTime: 13.0,
+        caption: 'EVEN HOLLYWOOD CALLED',
+        narration: 'His story inspired Steven Spielberg to make The Terminal.',
+        startPos: [0.0, 2.1, 4.8],
+        endPos: [0.0, 1.9, 3.5],
+        startLookAt: [0, 1.5, 0],
+        endLookAt: [0, 1.5, 0],
+        hero: { x: 0.2, y: 1.45, z: 0.5, pose: 'point', eyeMode: 'smug', mouthMode: 'smirk', prop: 'cash' },
+      },
+      {
+        id: 'am-5',
+        act: '05 PAYOFF',
+        startTime: 13.0,
+        endTime: 16.0,
+        caption: '18 YEARS AT TERMINAL 1',
+        narration: 'Even when offered freedom, the airport was the only home he knew.',
+        startPos: [0.4, 1.8, 3.6],
+        endPos: [0.0, 2.3, 6.0],
+        startLookAt: [0, 1.4, 0],
+        endLookAt: [0, 1.4, 0],
+        rollDeg: -1.5,
+        hero: { x: 0.0, y: 1.45, z: 0.4, pose: 'idle', eyeMode: 'normal', mouthMode: 'smile', prop: 'passport' },
+      },
+    ],
+  },
+  'tibet-planes': {
+    id: 'tibet-planes',
+    style: 'ricks-clips',
+    title: 'Why Planes Never Fly Over Tibet',
+    subtitle: 'Jet Cabin -> Himalayan Peaks Cutaway -> Safety Detour',
+    durationSec: 16,
+    shots: [
+      {
+        id: 'tp-1',
+        act: '01 HOOK',
+        startTime: 0,
+        endTime: 3.0,
+        caption: 'NO-FLY ZONE OVER TIBET',
+        narration: 'Look at any flight radar and you will notice a massive empty hole over Tibet.',
+        startPos: [0.0, 2.1, 5.2],
+        endPos: [0.0, 1.9, 3.6],
+        startLookAt: [0, 1.5, 0],
+        endLookAt: [0, 1.5, 0],
+        rollDeg: 2.5,
+        hero: { x: -0.2, y: 1.45, z: 0.3, pose: 'point', eyeMode: 'shock', mouthMode: 'open', prop: 'none' },
+      },
+      {
+        id: 'tp-2',
+        act: '02 SETUP',
+        startTime: 3.0,
+        endTime: 6.4,
+        caption: '29,000FT PEAKS BELOW',
+        narration: 'The Himalayan mountains rise nearly as high as cruising airliners.',
+        startPos: [2.8, 2.3, 5.6],
+        endPos: [3.8, 2.1, 4.4],
+        startLookAt: [4.2, 1.4, -1.5],
+        endLookAt: [4.2, 1.4, -1.5],
+        rollDeg: -2.0,
+        hero: { x: 1.8, y: 1.45, z: 0.4, pose: 'panic', eyeMode: 'shock', mouthMode: 'open', prop: 'none' },
+      },
+      {
+        id: 'tp-3',
+        act: '03 TWIST',
+        startTime: 6.4,
+        endTime: 9.8,
+        caption: 'IF CABIN LOSES PRESSURE',
+        narration: 'If oxygen fails, pilots must drop to 10,000 feet within minutes.',
+        startPos: [-1.8, 2.0, 4.2],
+        endPos: [-0.8, 1.85, 3.0],
+        startLookAt: [0, 1.5, 0],
+        endLookAt: [0, 1.5, 0],
+        rollDeg: -3.5,
+        hero: { x: 0.0, y: 1.45, z: 0.3, pose: 'panic', eyeMode: 'squint', mouthMode: 'grit', prop: 'none' },
+        secondary: {
+          visible: true,
+          x: -1.6,
+          y: 1.45,
+          z: 0.2,
+          pose: 'point',
+          eyeMode: 'shock',
+          mouthMode: 'open',
+          torsoColor: '#0F172A',
+          hairStyle: 'pilot',
+          badge: 'PILOT',
+        },
+      },
+      {
+        id: 'tp-4',
+        act: '04 PROOF',
+        startTime: 9.8,
+        endTime: 13.0,
+        caption: 'MOUNTAINS BLOCK DESCENT',
+        narration: 'Over Tibet, the ground itself is at 15,000 feet with zero emergency runways.',
+        startPos: [4.2, 2.6, 6.2],
+        endPos: [4.8, 1.8, 4.4],
+        startLookAt: [4.5, 1.2, -1.2],
+        endLookAt: [4.5, 1.2, -1.2],
+        hero: { x: 3.2, y: 1.45, z: 0.5, pose: 'point', eyeMode: 'smug', mouthMode: 'smirk', prop: 'none' },
+      },
+      {
+        id: 'tp-5',
+        act: '05 PAYOFF',
+        startTime: 13.0,
+        endTime: 16.0,
+        caption: 'SAFETY BEATS SHORTCUTS',
+        narration: 'That is why every airline detours around the roof of the world.',
+        startPos: [1.5, 1.9, 4.2],
+        endPos: [0.4, 2.2, 5.8],
+        startLookAt: [0.8, 1.4, 0],
+        endLookAt: [0.8, 1.4, 0],
+        hero: { x: 0.6, y: 1.45, z: 0.4, pose: 'idle', eyeMode: 'smug', mouthMode: 'smile', prop: 'none' },
       },
     ],
   },
