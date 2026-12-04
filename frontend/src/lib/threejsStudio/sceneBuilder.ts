@@ -56,18 +56,13 @@ function makeBox(
 function createParticleField(count: number, spread: number, colorHex: string, size = 0.06): THREE.Points {
   const positions = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    positions[i * 3] = ((i * 73) % 100) / 100 * spread - spread / 2;
-    positions[i * 3 + 1] = ((i * 41) % 100) / 100 * (spread * 0.7) - 1;
-    positions[i * 3 + 2] = ((i * 29) % 100) / 100 * spread - spread / 2;
+    positions[i * 3] = (((i * 73) % 100) / 100) * spread - spread / 2;
+    positions[i * 3 + 1] = (((i * 41) % 100) / 100) * (spread * 0.7) - 1;
+    positions[i * 3 + 2] = (((i * 29) % 100) / 100) * spread - spread / 2;
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  const mat = new THREE.PointsMaterial({
-    color: colorHex,
-    size,
-    transparent: true,
-    opacity: 0.78,
-  });
+  const mat = new THREE.PointsMaterial({ color: colorHex, size, transparent: true, opacity: 0.78 });
   return new THREE.Points(geo, mat);
 }
 
@@ -95,7 +90,6 @@ export function createStudioEngine(
 
   const camera = new THREE.PerspectiveCamera(42, 1080 / 1920, 0.1, 100);
 
-  // Studio Three-Point + Volumetric Lighting
   const hemi = new THREE.HemisphereLight('#7DD3FC', '#1E293B', 0.95);
   scene.add(hemi);
 
@@ -116,7 +110,6 @@ export function createStudioEngine(
   rimLight.position.set(-6, 5, -4);
   scene.add(rimLight);
 
-  // Volumetric Window God-Ray Cone + Floating Dust Motes
   const godRay = new THREE.Mesh(
     new THREE.ConeGeometry(2.8, 7.5, 24, 1, true),
     new THREE.MeshBasicMaterial({
@@ -134,11 +127,9 @@ export function createStudioEngine(
 
   const dustParticles = createParticleField(120, 14, '#FDE68A', 0.045);
   scene.add(dustParticles);
-
   const starField = createParticleField(240, 26, '#E2E8F0', 0.065);
   scene.add(starField);
 
-  // Environment Roots
   const prisonGroup = new THREE.Group();
   const spaceGroup = new THREE.Group();
   const airportGroup = new THREE.Group();
@@ -159,37 +150,42 @@ export function createStudioEngine(
     primalGroup
   );
 
-  // 1. RICK'S CLIPS: DETAILED PRISON -> UNDERGROUND CUTAWAY -> BANK VAULT
+  // 1. PRISON -> TUNNEL CUTAWAY -> BANK VAULT
   const vaultDoorWheel = new THREE.Group();
-  const cctvLed = new THREE.Mesh(
-    new THREE.SphereGeometry(0.06, 10, 10),
-    new THREE.MeshBasicMaterial({ color: '#EF4444' })
-  );
+  const cctvLed = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 10), new THREE.MeshBasicMaterial({ color: '#EF4444' }));
+  const hangingLamp = new THREE.Group();
   {
-    const floorMat = new THREE.MeshStandardMaterial({
+    const prisonFloor = makeBox(10, 0.3, 6, new THREE.MeshStandardMaterial({
       map: createCheckerFloorTexture('#D1D5DB', '#64748B', 6, 3),
       roughness: 0.72,
-    });
-    const prisonFloor = makeBox(10, 0.3, 6, floorMat, false, true, false);
+    }), false, true, false);
     prisonFloor.position.set(0, -0.15, 0);
     prisonGroup.add(prisonFloor);
 
-    const wallMat = new THREE.MeshStandardMaterial({
+    const backWall = makeBox(10, 5.2, 0.3, new THREE.MeshStandardMaterial({
       map: createPaintedWallTexture('#64748B', 'rgba(255,255,255,0.08)', true, 2, 1),
       roughness: 0.85,
-    });
-    const backWall = makeBox(10, 5.2, 0.3, wallMat);
+    }));
     backWall.position.set(0, 2.6, -2.8);
     prisonGroup.add(backWall);
 
+    // Swinging Overhead Cell Lamp
+    hangingLamp.position.set(0.2, 4.8, 0.2);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 8), new THREE.MeshBasicMaterial({ color: '#0F172A' }));
+    cord.position.y = -0.55;
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.22, 12), new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.6 }));
+    shade.position.y = -1.1;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), new THREE.MeshBasicMaterial({ color: '#FEF08A' }));
+    bulb.position.y = -1.2;
+    hangingLamp.add(cord, shade, bulb);
+    prisonGroup.add(hangingLamp);
+
+    // High Barred Window
     const skyWindow = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.1), new THREE.MeshBasicMaterial({ color: '#7DD3FC' }));
     skyWindow.position.set(-1.3, 3.7, -2.62);
     prisonGroup.add(skyWindow);
     for (let b = -2; b <= 2; b++) {
-      const wBar = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.03, 0.03, 1.15, 8),
-        new THREE.MeshStandardMaterial({ color: '#0F172A', metalness: 0.6 })
-      );
+      const wBar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.15, 8), new THREE.MeshStandardMaterial({ color: '#0F172A', metalness: 0.6 }));
       wBar.position.set(-1.3 + b * 0.32, 3.7, -2.58);
       prisonGroup.add(wBar);
     }
@@ -201,6 +197,18 @@ export function createStudioEngine(
     poster.position.set(1.2, 2.5, -2.62);
     prisonGroup.add(poster);
 
+    // Sink + Mirror + Toilet
+    const sink = makeBox(0.75, 0.25, 0.55, new THREE.MeshStandardMaterial({ color: '#CBD5E1', metalness: 0.5 }));
+    sink.position.set(3.2, 1.25, -2.35);
+    prisonGroup.add(sink);
+    const mirror = makeBox(0.65, 0.8, 0.05, new THREE.MeshStandardMaterial({ color: '#93C5FD', metalness: 0.85, roughness: 0.1 }));
+    mirror.position.set(3.2, 2.1, -2.62);
+    prisonGroup.add(mirror);
+    const toilet = makeBox(0.65, 0.65, 0.65, new THREE.MeshStandardMaterial({ color: '#CBD5E1', metalness: 0.4, roughness: 0.35 }));
+    toilet.position.set(2.3, 0.33, -1.9);
+    prisonGroup.add(toilet);
+
+    // Prison Bars
     const barMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.65, roughness: 0.35 });
     for (let i = -3; i <= 3; i++) {
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.8, 10), barMat);
@@ -209,6 +217,7 @@ export function createStudioEngine(
       prisonGroup.add(bar);
     }
 
+    // Bunk Bed + Pillow + Orange Blanket
     const bed = makeBox(2.4, 0.42, 1.1, new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.7 }));
     bed.position.set(-2.5, 0.45, -1.6);
     prisonGroup.add(bed);
@@ -219,29 +228,31 @@ export function createStudioEngine(
     pillow.position.set(-3.3, 0.75, -1.6);
     prisonGroup.add(pillow);
 
-    const toilet = makeBox(0.65, 0.65, 0.65, new THREE.MeshStandardMaterial({ color: '#CBD5E1', metalness: 0.4, roughness: 0.35 }));
-    toilet.position.set(2.8, 0.33, -1.9);
-    prisonGroup.add(toilet);
-
-    const dirtPile = new THREE.Mesh(
-      new THREE.ConeGeometry(0.75, 0.45, 10),
-      new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.95 })
+    // Floor Dig Hole Ring + Dirt Mound
+    const holeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.72, 18),
+      new THREE.MeshBasicMaterial({ color: '#451A03', side: THREE.DoubleSide })
     );
-    dirtPile.position.set(0.7, 0.22, -0.5);
+    holeRing.rotation.x = -Math.PI / 2;
+    holeRing.position.set(0.2, 0.02, 0.2);
+    prisonGroup.add(holeRing);
+    const holeVoid = new THREE.Mesh(new THREE.CircleGeometry(0.45, 18), new THREE.MeshBasicMaterial({ color: '#020617' }));
+    holeVoid.rotation.x = -Math.PI / 2;
+    holeVoid.position.set(0.2, 0.03, 0.2);
+    prisonGroup.add(holeVoid);
+
+    const dirtPile = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.45, 10), new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.95 }));
+    dirtPile.position.set(0.85, 0.22, -0.5);
     dirtPile.castShadow = true;
     prisonGroup.add(dirtPile);
 
-    const soilBlock = makeBox(9.0, 3.2, 3.6, new THREE.MeshStandardMaterial({
-      map: createSoilStrataTexture(),
-      roughness: 0.95,
-    }));
+    // Underground Cutaway
+    const soilBlock = makeBox(9.0, 3.2, 3.6, new THREE.MeshStandardMaterial({ map: createSoilStrataTexture(), roughness: 0.95 }));
     soilBlock.position.set(4.5, -1.6, -1.2);
     prisonGroup.add(soilBlock);
-
     const tunnelVoid = makeBox(7.2, 1.35, 0.8, new THREE.MeshStandardMaterial({ color: '#090D16', roughness: 1 }));
     tunnelVoid.position.set(4.5, -1.65, 0.68);
     prisonGroup.add(tunnelVoid);
-
     const woodMat = new THREE.MeshStandardMaterial({ color: '#92400E', roughness: 0.88 });
     for (const bx of [2.2, 4.5, 6.8]) {
       const beam = makeBox(0.18, 1.4, 0.25, woodMat);
@@ -256,6 +267,7 @@ export function createStudioEngine(
     pipe.position.set(4.5, -0.7, 0.82);
     prisonGroup.add(pipe);
 
+    // Bank Vault
     const vaultFloor = makeBox(7, 0.3, 6, new THREE.MeshStandardMaterial({
       map: createCheckerFloorTexture('#FEF08A', '#CA8A04', 4, 3),
       roughness: 0.35,
@@ -272,6 +284,12 @@ export function createStudioEngine(
     vaultWall.position.set(10.5, 2.6, -2.8);
     prisonGroup.add(vaultWall);
 
+    // Vault Breach Hole on Floor
+    const breachHole = new THREE.Mesh(new THREE.CircleGeometry(0.55, 18), new THREE.MeshBasicMaterial({ color: '#020617' }));
+    breachHole.rotation.x = -Math.PI / 2;
+    breachHole.position.set(9.7, 0.03, 0.4);
+    prisonGroup.add(breachHole);
+
     const vaultDoorDisc = new THREE.Mesh(
       new THREE.CylinderGeometry(1.45, 1.45, 0.24, 32),
       new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.82, roughness: 0.28 })
@@ -281,11 +299,10 @@ export function createStudioEngine(
     prisonGroup.add(vaultDoorDisc);
 
     vaultDoorWheel.position.set(8.6, 1.7, -2.38);
-    const wheelRim = new THREE.Mesh(
+    vaultDoorWheel.add(new THREE.Mesh(
       new THREE.TorusGeometry(0.42, 0.05, 12, 24),
       new THREE.MeshStandardMaterial({ color: '#FACC15', metalness: 0.8, roughness: 0.2 })
-    );
-    vaultDoorWheel.add(wheelRim);
+    ));
     prisonGroup.add(vaultDoorWheel);
 
     const laserMat = new THREE.MeshBasicMaterial({ color: '#EF4444' });
@@ -316,13 +333,21 @@ export function createStudioEngine(
       stack.position.set(10.1 + (c % 2) * 0.6, 0.11 + Math.floor(c / 2) * 0.23, -1.0);
       prisonGroup.add(stack);
     }
+    // Money Bags
+    for (const mx of [9.3, 10.7]) {
+      const bag = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 14), new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.9 }));
+      bag.scale.set(1, 1.25, 1);
+      bag.position.set(mx, 0.38, -1.4);
+      bag.castShadow = true;
+      prisonGroup.add(bag);
+    }
 
     const vaultPoint = new THREE.PointLight('#FDE047', 12, 9);
     vaultPoint.position.set(10.2, 3.2, 0.5);
     prisonGroup.add(vaultPoint);
   }
 
-  // 2. RICK'S CLIPS: DETAILED ZERO-G SPACECRAFT CABIN
+  // 2. ZERO-G SPACECRAFT CABIN
   const suctionFan = new THREE.Group();
   const spaceDroplets: THREE.Mesh[] = [];
   {
@@ -383,10 +408,19 @@ export function createStudioEngine(
     toiletBase.position.set(5.0, 0.65, -0.5);
     spaceGroup.add(toiletBase);
 
+    const toiletSeat = new THREE.Mesh(
+      new THREE.TorusGeometry(0.42, 0.09, 12, 24),
+      new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.4 })
+    );
+    toiletSeat.rotation.x = Math.PI / 2;
+    toiletSeat.position.set(5.0, 1.34, -0.5);
+    spaceGroup.add(toiletSeat);
+
     suctionFan.position.set(5.0, 1.35, -0.5);
-    const fanBlade1 = makeBox(0.75, 0.06, 0.14, new THREE.MeshStandardMaterial({ color: '#38BDF8' }), false, false, false);
-    const fanBlade2 = makeBox(0.14, 0.06, 0.75, new THREE.MeshStandardMaterial({ color: '#38BDF8' }), false, false, false);
-    suctionFan.add(fanBlade1, fanBlade2);
+    suctionFan.add(
+      makeBox(0.75, 0.06, 0.14, new THREE.MeshStandardMaterial({ color: '#38BDF8' }), false, false, false),
+      makeBox(0.14, 0.06, 0.75, new THREE.MeshStandardMaterial({ color: '#38BDF8' }), false, false, false)
+    );
     spaceGroup.add(suctionFan);
 
     const hose = new THREE.Mesh(
@@ -414,7 +448,7 @@ export function createStudioEngine(
     }
   }
 
-  // 3. RICK'S CLIPS: AIRPORT TERMINAL SET
+  // 3. AIRPORT TERMINAL
   {
     const floor = makeBox(12, 0.3, 6, new THREE.MeshStandardMaterial({
       map: createCheckerFloorTexture('#E2E8F0', '#CBD5E1', 6, 3),
@@ -428,6 +462,11 @@ export function createStudioEngine(
     }));
     wall.position.set(0, 2.6, -2.6);
     airportGroup.add(wall);
+
+    // Terminal Window + Parked Jet Silhouette
+    const windowGlass = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.8), new THREE.MeshBasicMaterial({ color: '#38BDF8' }));
+    windowGlass.position.set(-4.2, 2.8, -2.42);
+    airportGroup.add(windowGlass);
 
     const gateSign = makeBox(2.2, 0.85, 0.14, new THREE.MeshStandardMaterial({
       map: createScreenTexture('GATE B12', 'PARIS CDG TERMINAL 1', '#FACC15', '#0F172A'),
@@ -454,7 +493,8 @@ export function createStudioEngine(
     airportGroup.add(suitcase);
   }
 
-  // 4. RICK'S CLIPS: JET CABIN + HIMALAYAN PEAKS CUTAWAY SET
+  // 4. TIBET PLANES + HIMALAYAN PEAKS + 3D AIRLINER
+  const airliner = new THREE.Group();
   {
     const floor = makeBox(12, 0.3, 6, new THREE.MeshStandardMaterial({
       map: createCheckerFloorTexture('#334155', '#1E293B', 6, 3),
@@ -477,6 +517,14 @@ export function createStudioEngine(
     radarScreen.position.set(-0.6, 2.3, -2.28);
     tibetGroup.add(radarScreen);
 
+    // 3D Airliner flying above peaks
+    const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.4, 12), new THREE.MeshStandardMaterial({ color: '#F8FAFC' }));
+    fuselage.rotation.z = Math.PI / 2;
+    const wings = makeBox(0.35, 0.04, 1.6, new THREE.MeshStandardMaterial({ color: '#CBD5E1' }), true, false, false);
+    airliner.add(fuselage, wings);
+    airliner.position.set(4.5, 3.6, -1.2);
+    tibetGroup.add(airliner);
+
     const rockMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.9 });
     const snowMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.6 });
     for (const [mx, mh, mz] of [
@@ -495,25 +543,13 @@ export function createStudioEngine(
     }
   }
 
-  // 5. KURZGESAGT STYLE: COSMIC VECTOR + HALO + ORBITING SATELLITES
-  const kurzRing = new THREE.Mesh(
-    new THREE.TorusGeometry(2.1, 0.14, 16, 64),
-    new THREE.MeshBasicMaterial({ color: '#F59E0B' })
-  );
+  // 5. KURZGESAGT
+  const kurzRing = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.14, 16, 64), new THREE.MeshBasicMaterial({ color: '#F59E0B' }));
   const kurzOrbitGroup = new THREE.Group();
   {
-    const core = new THREE.Mesh(new THREE.SphereGeometry(1.1, 32, 32), new THREE.MeshBasicMaterial({ color: '#090D16' }));
-    kurzgesagtGroup.add(core);
-
-    const halo = new THREE.Mesh(
-      new THREE.SphereGeometry(1.42, 32, 32),
-      new THREE.MeshBasicMaterial({ color: '#EC4899', transparent: true, opacity: 0.18 })
-    );
-    kurzgesagtGroup.add(halo);
-
-    const glowRing = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.06, 16, 64), new THREE.MeshBasicMaterial({ color: '#EC4899' }));
-    kurzgesagtGroup.add(glowRing);
-
+    kurzgesagtGroup.add(new THREE.Mesh(new THREE.SphereGeometry(1.1, 32, 32), new THREE.MeshBasicMaterial({ color: '#090D16' })));
+    kurzgesagtGroup.add(new THREE.Mesh(new THREE.SphereGeometry(1.42, 32, 32), new THREE.MeshBasicMaterial({ color: '#EC4899', transparent: true, opacity: 0.18 })));
+    kurzgesagtGroup.add(new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.06, 16, 64), new THREE.MeshBasicMaterial({ color: '#EC4899' })));
     kurzRing.rotation.x = 1.15;
     kurzgesagtGroup.add(kurzRing);
 
@@ -530,29 +566,17 @@ export function createStudioEngine(
     kurzgesagtGroup.add(kurzOrbitGroup);
   }
 
-  // 6. GEO GLOBE MAP STYLE: LAT/LON GRID + FLYING JET ON ARC
+  // 6. GEO GLOBE
   const globePivot = new THREE.Group();
   const arcCurve = new THREE.QuadraticBezierCurve3(
     new THREE.Vector3(-1.1, 0.7, 1.1),
     new THREE.Vector3(0.0, 2.35, 0.6),
     new THREE.Vector3(1.15, 0.6, 1.05)
   );
-  const jetMarker = new THREE.Mesh(
-    new THREE.ConeGeometry(0.11, 0.34, 8),
-    new THREE.MeshBasicMaterial({ color: '#FFFFFF' })
-  );
+  const jetMarker = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 8), new THREE.MeshBasicMaterial({ color: '#FFFFFF' }));
   {
-    const ocean = new THREE.Mesh(
-      new THREE.SphereGeometry(1.65, 36, 36),
-      new THREE.MeshStandardMaterial({ color: '#0284C7', roughness: 0.55, metalness: 0.1 })
-    );
-    globePivot.add(ocean);
-
-    const gridWire = new THREE.Mesh(
-      new THREE.SphereGeometry(1.67, 18, 12),
-      new THREE.MeshBasicMaterial({ color: '#38BDF8', wireframe: true, transparent: true, opacity: 0.22 })
-    );
-    globePivot.add(gridWire);
+    globePivot.add(new THREE.Mesh(new THREE.SphereGeometry(1.65, 36, 36), new THREE.MeshStandardMaterial({ color: '#0284C7', roughness: 0.55, metalness: 0.1 })));
+    globePivot.add(new THREE.Mesh(new THREE.SphereGeometry(1.67, 18, 12), new THREE.MeshBasicMaterial({ color: '#38BDF8', wireframe: true, transparent: true, opacity: 0.22 })));
 
     const landMat = new THREE.MeshStandardMaterial({ color: '#22C55E', roughness: 0.75 });
     for (const [lx, ly, lz, r] of [
@@ -566,8 +590,7 @@ export function createStudioEngine(
       globePivot.add(patch);
     }
 
-    const arcMesh = new THREE.Mesh(new THREE.TubeGeometry(arcCurve, 32, 0.045, 8, false), new THREE.MeshBasicMaterial({ color: '#FACC15' }));
-    globePivot.add(arcMesh);
+    globePivot.add(new THREE.Mesh(new THREE.TubeGeometry(arcCurve, 32, 0.045, 8, false), new THREE.MeshBasicMaterial({ color: '#FACC15' })));
     globePivot.add(jetMarker);
 
     const pinMat = new THREE.MeshBasicMaterial({ color: '#EF4444' });
@@ -583,7 +606,7 @@ export function createStudioEngine(
     geoGlobeGroup.add(globePivot);
   }
 
-  // 7. ZACK D. FILMS 3D: DETAILED ANATOMICAL / MECHANICAL VALVE CUTAWAY
+  // 7. ZACK D. FILMS 3D
   const zackCore = new THREE.Mesh(
     new THREE.SphereGeometry(0.42, 24, 24),
     new THREE.MeshStandardMaterial({ color: '#EF4444', emissive: '#DC2626', emissiveIntensity: 0.7, roughness: 0.22 })
@@ -592,29 +615,19 @@ export function createStudioEngine(
   const leafletRight = makeBox(0.65, 0.08, 0.45, new THREE.MeshStandardMaterial({ color: '#CBD5E1', metalness: 0.85, roughness: 0.2 }));
   const zackCells: THREE.Mesh[] = [];
   {
-    // Translucent X-Ray Outer Chamber
     const shell = new THREE.Mesh(
       new THREE.CylinderGeometry(1.18, 1.18, 2.5, 32, 1, true, 0, Math.PI * 1.4),
-      new THREE.MeshStandardMaterial({
-        color: '#94A3B8',
-        transparent: true,
-        opacity: 0.36,
-        roughness: 0.15,
-        metalness: 0.35,
-        side: THREE.DoubleSide,
-      })
+      new THREE.MeshStandardMaterial({ color: '#94A3B8', transparent: true, opacity: 0.36, roughness: 0.15, metalness: 0.35, side: THREE.DoubleSide })
     );
     shell.position.y = 0.45;
     zackGroup.add(shell);
 
-    // Arterial Inlet & Outlet Pipes
     const pipeMat = new THREE.MeshStandardMaterial({ color: '#991B1B', roughness: 0.45, metalness: 0.2 });
     const topPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 1.2, 24), pipeMat);
     topPipe.position.y = 2.0;
-    zackGroup.add(topPipe);
     const botPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.62, 1.2, 24), pipeMat);
     botPipe.position.y = -0.8;
-    zackGroup.add(botPipe);
+    zackGroup.add(topPipe, botPipe);
 
     zackCore.position.y = 0.45;
     zackGroup.add(zackCore);
@@ -631,13 +644,7 @@ export function createStudioEngine(
     leafletRight.position.set(0.35, 0.45, 0);
     zackGroup.add(leafletLeft, leafletRight);
 
-    // Animated Red Blood / Pressure Spheres
-    const cellMat = new THREE.MeshStandardMaterial({
-      color: '#EF4444',
-      emissive: '#B91C1C',
-      emissiveIntensity: 0.45,
-      roughness: 0.2,
-    });
+    const cellMat = new THREE.MeshStandardMaterial({ color: '#EF4444', emissive: '#B91C1C', emissiveIntensity: 0.45, roughness: 0.2 });
     for (let i = 0; i < 12; i++) {
       const cell = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), cellMat);
       zackCells.push(cell);
@@ -656,7 +663,7 @@ export function createStudioEngine(
     zackGroup.add(zackLight);
   }
 
-  // 8. PRIMAL SPACE: DETAILED LUNAR LANDER + LEGS + TELEMETRY
+  // 8. PRIMAL SPACE
   {
     const gridFloor = makeBox(12, 0.2, 12, new THREE.MeshStandardMaterial({
       map: createCheckerFloorTexture('#0F172A', '#1E293B', 6, 6),
@@ -669,7 +676,6 @@ export function createStudioEngine(
     landerBody.position.set(0, 1.3, 0);
     primalGroup.add(landerBody);
 
-    // 4 Splayed Landing Legs + Footpads
     const legMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.7, roughness: 0.3 });
     for (const [lx, lz] of [
       [-1.05, -1.05],
@@ -823,9 +829,10 @@ export function createStudioEngine(
       camera.rotation.z += THREE.MathUtils.degToRad(shot.rollDeg);
     }
 
-    // Animate Particles & Style Props deterministically
     dustParticles.rotation.y = tSeconds * 0.04;
     starField.rotation.y = tSeconds * 0.02;
+    hangingLamp.rotation.z = Math.sin(tSeconds * 1.8) * 0.06;
+    airliner.position.x = 3.0 + ((tSeconds * 0.4) % 3.5);
     kurzRing.rotation.z = tSeconds * 0.7;
     kurzOrbitGroup.rotation.y = tSeconds * 0.45;
     globePivot.rotation.y = tSeconds * 0.28;
@@ -841,7 +848,6 @@ export function createStudioEngine(
       spaceDroplets[i].position.y = 1.65 + Math.sin(tSeconds * 2.2 + i) * 0.38;
     }
 
-    // Zack D. Films Heartbeat Valve Leaflets + Flowing Blood Cells
     const beatCycle = (tSeconds * 1.6) % 1;
     const openAngle = beatCycle < 0.45 ? Math.sin((beatCycle / 0.45) * Math.PI) * 0.75 : 0;
     leafletLeft.rotation.z = openAngle;
@@ -867,6 +873,7 @@ export function createStudioEngine(
 
       drawStickmanToCanvas(heroCanvasTex.canvas, {
         torsoColor: isSpace ? '#F8FAFC' : isAirport ? '#0EA5E9' : isTibet ? '#10B981' : '#F97316',
+        outfit: isSpace ? 'astronaut' : isAirport ? 'traveler' : isTibet ? 'traveler' : 'prisoner',
         hairStyle: isSpace ? 'helmet' : 'tuft',
         eyeMode: shot.hero.eyeMode,
         mouthMode: shot.hero.mouthMode,
@@ -881,6 +888,7 @@ export function createStudioEngine(
         secMesh.visible = true;
         drawStickmanToCanvas(secCanvasTex.canvas, {
           torsoColor: shot.secondary.torsoColor,
+          outfit: shot.secondary.hairStyle === 'pilot' ? 'pilot' : 'guard',
           hairStyle: shot.secondary.hairStyle,
           badge: shot.secondary.badge,
           eyeMode: shot.secondary.eyeMode,
