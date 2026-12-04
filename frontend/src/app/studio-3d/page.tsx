@@ -266,6 +266,13 @@ export default function Studio3DPage() {
 
       ctx.drawImage(glCanvas, 0, 0, 1080, 1920);
 
+      // Subtle IMAX edge vignette in exported WebM
+      const vig = ctx.createRadialGradient(540, 960, 460, 540, 960, 1180);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(0,0,0,0.48)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, 1080, 1920);
+
       // Pop-in caption animation on shot start
       const popScale = state.shotProgress < 0.12 ? 1.18 - (state.shotProgress / 0.12) * 0.18 : 1.0;
       ctx.save();
@@ -341,6 +348,15 @@ export default function Studio3DPage() {
                 width={1080}
                 height={1920}
                 className="h-full w-full object-cover"
+              />
+
+              {/* Subtle IMAX / Interstellar-style edge vignette */}
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(circle at center, transparent 58%, rgba(0,0,0,0.48) 100%)',
+                }}
               />
 
               {/* Borderless centered bold pop-in caption */}

@@ -766,10 +766,21 @@ export function buildCustomStoryPreset(
   hookOverride?: string
 ): StoryPreset {
   const topic = rawTopic.trim() || 'How Deep Sea Submarines Survive Pressure';
+  const lower = topic.toLowerCase();
+  const resolvedStyle: AnimationStyleId =
+    lower.includes('black hole') || lower.includes('star') || lower.includes('galaxy') || lower.includes('cosmic')
+      ? 'kurzgesagt'
+      : lower.includes('plane') || lower.includes('flight') || lower.includes('country') || lower.includes('earth') || lower.includes('ocean')
+      ? 'geo-globe'
+      : lower.includes('submarine') || lower.includes('implode') || lower.includes('heart') || lower.includes('pressure') || lower.includes('engine')
+      ? 'zack-d-films'
+      : lower.includes('apollo') || lower.includes('rocket') || lower.includes('nasa') || lower.includes('mars')
+      ? 'primal-space'
+      : style;
   const shortLabel = topic.toUpperCase().slice(0, 22);
   const hookCaption = (hookOverride || shortLabel).toUpperCase().slice(0, 22);
 
-  const isPrisonSet = style === 'ricks-clips';
+  const isPrisonSet = resolvedStyle === 'ricks-clips';
   const shots: ShotSpec[] = [
     {
       id: 'custom-1',
@@ -853,9 +864,9 @@ export function buildCustomStoryPreset(
 
   return {
     id: `custom-${Date.now()}`,
-    style,
+    style: resolvedStyle,
     title: topic,
-    subtitle: `AI Generated 5-Act Short (${style})`,
+    subtitle: `AI Generated 5-Act Short (${resolvedStyle})`,
     durationSec: 16,
     shots,
   };
