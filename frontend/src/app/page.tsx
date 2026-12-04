@@ -209,6 +209,15 @@ export default function DashboardPage() {
               </button>
 
               <Link
+                href="/studio-3d"
+                className="px-4 py-3 rounded-2xl font-semibold text-xs bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 transition flex items-center gap-2"
+                title="2.5D Stickman Three.js Shorts Studio"
+              >
+                <Sparkles className="w-4 h-4 text-amber-400" />
+                <span>3D Stickman Studio</span>
+              </Link>
+
+              <Link
                 href="/autopilot"
                 className="px-4 py-3 rounded-2xl font-semibold text-xs bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 transition flex items-center gap-2"
               >

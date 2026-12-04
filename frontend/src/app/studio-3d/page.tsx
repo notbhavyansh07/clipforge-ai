@@ -1,0 +1,517 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Download,
+  Pause,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  Wand2,
+} from 'lucide-react';
+import { createStudioEngine, type StudioEngine, type StudioFrameState } from '@/lib/threejsStudio/sceneBuilder';
+import {
+  ANIMATION_STYLES,
+  STORY_PRESETS,
+  buildCustomStoryPreset,
+  type AnimationStyleId,
+  type StoryPreset,
+  type StoryPresetId,
+} from '@/lib/threejsStudio/storyboard';
+
+const MASTER_PROMPT_SNIPPET = `Recreate this 2.5D style in Three.js code:
+- Characters: High-DPI 512x1024 2D ink-outlined stickmen (#0F172A strokes, colored pill torsos, expressive eyes/mouths) on PlaneGeometry with alphaTest: 0.5 and castShadow: true.
+- Environments: Painterly CanvasTexture 3D sets + EdgesGeometry ink trim + cutaway cross-sections + readable diegetic 3D screens.
+- Lighting: Warm key DirectionalLight (#FFF4E0, 2048x2048 PCFSoftShadowMap), cool HemisphereLight, volumetric god-ray cone, ACESFilmicToneMapping, SRGBColorSpace.
+- Camera & Pacing: 9:16 PerspectiveCamera(42), cuts every 1.5-3s, push-ins, cutaway reveals, +/-3deg Dutch tilts, borderless centered bold white captions.`;
+
+function playCutSfx() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(220, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(90, ctx.currentTime + 0.09);
+    gain.gain.setValueAtTime(0.09, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.09);
+  } catch {
+    // Ignore audio context restrictions before user interaction
+  }
+}
+
+export default function Studio3DPage() {
+  const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<StudioEngine | null>(null);
+  const lastShotIdRef = useRef<string>('');
+
+  const [activeStory, setActiveStory] = useState<StoryPreset>(STORY_PRESETS['prison-bank']);
+  const [selectedStyle, setSelectedStyle] = useState<AnimationStyleId>('ricks-clips');
+  const [topicInput, setTopicInput] = useState('');
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [audioEnabled, setAudioEnabled] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+
+  const [frameState, setFrameState] = useState<StudioFrameState>({
+    timeSec: 0,
+    durationSec: STORY_PRESETS['prison-bank'].durationSec,
+    caption: STORY_PRESETS['prison-bank'].shots[0].caption,
+    narration: STORY_PRESETS['prison-bank'].shots[0].narration,
+    act: STORY_PRESETS['prison-bank'].shots[0].act,
+    shotId: STORY_PRESETS['prison-bank'].shots[0].id,
+  });
+
+  const timeRef = useRef(0);
+  const isPlayingRef = useRef(true);
+  isPlayingRef.current = isPlaying;
+  const audioEnabledRef = useRef(false);
+  audioEnabledRef.current = audioEnabled;
+  const activeStoryRef = useRef(activeStory);
+  activeStoryRef.current = activeStory;
+
+  useEffect(() => {
+    const canvas = glCanvasRef.current;
+    if (!canvas) return;
+
+    const engine = createStudioEngine(canvas, activeStoryRef.current);
+    engineRef.current = engine;
+    setFrameState(engine.renderAtTime(timeRef.current));
+
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+
+      if (isPlayingRef.current && engineRef.current) {
+        const dur = activeStoryRef.current.durationSec;
+        timeRef.current = (timeRef.current + dt) % dur;
+        const nextState = engineRef.current.renderAtTime(timeRef.current);
+        setFrameState(nextState);
+
+        if (nextState.shotId !== lastShotIdRef.current) {
+          lastShotIdRef.current = nextState.shotId;
+          if (audioEnabledRef.current) {
+            playCutSfx();
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+              const utter = new SpeechSynthesisUtterance(nextState.narration);
+              utter.rate = 1.12;
+              utter.pitch = 1.0;
+              window.speechSynthesis.speak(utter);
+            }
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(loop);
+    };
+
+    rafId = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      engine.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const applyStory = (story: StoryPreset) => {
+    timeRef.current = 0;
+    lastShotIdRef.current = '';
+    setActiveStory(story);
+    setSelectedStyle(story.style);
+    if (engineRef.current) {
+      engineRef.current.setStory(story);
+      setFrameState(engineRef.current.renderAtTime(0));
+    }
+    setIsPlaying(true);
+  };
+
+  const handleStylePick = (styleId: AnimationStyleId) => {
+    setSelectedStyle(styleId);
+    const matchingPreset = (Object.values(STORY_PRESETS) as StoryPreset[]).find(
+      (p) => p.style === styleId
+    );
+    if (matchingPreset) {
+      applyStory(matchingPreset);
+    }
+  };
+
+  const handleGenerateCustom = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!topicInput.trim() || isGenerating) return;
+    setIsGenerating(true);
+    let hookTitle: string | undefined;
+
+    try {
+      const res = await fetch('/api/v1/ai/generate-hook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: topicInput.trim() }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        hookTitle = data?.hook || data?.title;
+      }
+    } catch {
+      // Fall back cleanly to deterministic 5-act generator
+    }
+
+    const customStory = buildCustomStoryPreset(topicInput, selectedStyle, hookTitle);
+    applyStory(customStory);
+    setIsGenerating(false);
+  };
+
+  const handleScrub = (nextTime: number) => {
+    timeRef.current = nextTime;
+    if (engineRef.current) {
+      setFrameState(engineRef.current.renderAtTime(nextTime));
+    }
+  };
+
+  const handleCopyPrompt = () => {
+    navigator.clipboard.writeText(MASTER_PROMPT_SNIPPET);
+    setCopiedPrompt(true);
+    setTimeout(() => setCopiedPrompt(false), 2000);
+  };
+
+  const handleExportWebM = async () => {
+    const glCanvas = glCanvasRef.current;
+    const engine = engineRef.current;
+    if (!glCanvas || !engine || isExporting) return;
+
+    setIsExporting(true);
+    setIsPlaying(false);
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+    const exportCanvas = document.createElement('canvas');
+    exportCanvas.width = 1080;
+    exportCanvas.height = 1920;
+    const ctx = exportCanvas.getContext('2d')!;
+
+    const stream = exportCanvas.captureStream(30);
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+      ? 'video/webm;codecs=vp9'
+      : 'video/webm';
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000 });
+    const chunks: BlobPart[] = [];
+
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
+    };
+
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `clipforge-3d-${activeStory.style}-${Date.now()}.webm`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setIsExporting(false);
+    };
+
+    recorder.start();
+
+    const duration = activeStory.durationSec;
+    const fps = 30;
+    const totalFrames = Math.ceil(duration * fps);
+
+    for (let f = 0; f <= totalFrames; f++) {
+      const t = (f / totalFrames) * duration;
+      const state = engine.renderAtTime(t);
+      timeRef.current = t;
+      setFrameState(state);
+
+      ctx.drawImage(glCanvas, 0, 0, 1080, 1920);
+
+      ctx.font = '900 72px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = '#000000';
+      ctx.strokeText(state.caption, 540, 1480);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(state.caption, 540, 1480);
+
+      await new Promise((r) => setTimeout(r, 1000 / fps));
+    }
+
+    recorder.stop();
+  };
+
+  return (
+    <div className="min-h-screen bg-[#070B14] text-slate-100 px-4 py-6 md:px-8">
+      <div className="mx-auto max-w-6xl">
+        {/* Top Bar */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 text-sm text-slate-300 hover:border-slate-700 hover:text-white"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              ClipForge
+            </Link>
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-amber-400" />
+              <h1 className="text-lg font-bold tracking-tight text-white">
+                3D Shorts Studio (5 Channel Styles)
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleCopyPrompt}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+            >
+              {copiedPrompt ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedPrompt ? 'Copied 3D Prompt' : 'Copy 3D Master Prompt'}
+            </button>
+
+            <button
+              onClick={handleExportWebM}
+              disabled={isExporting}
+              className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" />
+              {isExporting ? 'Rendering 1080x1920...' : 'Export 9:16 WebM'}
+            </button>
+          </div>
+        </div>
+
+        {/* Main Studio Grid */}
+        <div className="grid gap-8 lg:grid-cols-[360px_1fr]">
+          {/* 9:16 Phone Viewport */}
+          <div className="mx-auto w-full max-w-[360px]">
+            <div className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl border border-slate-800 bg-black shadow-2xl">
+              <canvas
+                ref={glCanvasRef}
+                width={1080}
+                height={1920}
+                className="h-full w-full object-cover"
+              />
+
+              {/* Borderless centered bold caption */}
+              <div className="pointer-events-none absolute inset-x-4 bottom-[18%] text-center">
+                <span
+                  className="inline-block text-2xl font-black uppercase tracking-tight text-white"
+                  style={{
+                    WebkitTextStroke: '2px #000000',
+                    textShadow: '0 4px 14px rgba(0,0,0,0.9)',
+                  }}
+                >
+                  {frameState.caption}
+                </span>
+              </div>
+
+              {/* Subtle Top Act Pill */}
+              <div className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold tracking-wider text-amber-300 backdrop-blur-sm">
+                {frameState.act}
+              </div>
+            </div>
+            <p className="mt-2 text-center text-xs text-slate-400">{frameState.narration}</p>
+          </div>
+
+          {/* Controls, Styles, AI Topic Generator & Timeline */}
+          <div className="flex flex-col gap-5">
+            {/* AI Topic -> 5-Act 3D Short Generator */}
+            <form
+              onSubmit={handleGenerateCustom}
+              className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4"
+            >
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Create Custom 3D Short From Any Idea
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={topicInput}
+                  onChange={(e) => setTopicInput(e.target.value)}
+                  placeholder="e.g. Why Submarines Implode, How GPS Works..."
+                  className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 outline-none focus:border-amber-500"
+                />
+                <button
+                  type="submit"
+                  disabled={isGenerating || !topicInput.trim()}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+                >
+                  <Wand2 className="h-4 w-4" />
+                  {isGenerating ? 'Scripting...' : 'Generate 5-Act Short'}
+                </button>
+              </div>
+            </form>
+
+            {/* 5 Channel Style Engines */}
+            <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4">
+              <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Channel 3D Style Engine
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {ANIMATION_STYLES.map((st) => {
+                  const active = selectedStyle === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      onClick={() => handleStylePick(st.id)}
+                      className={`rounded-lg border p-3 text-left transition ${
+                        active
+                          ? 'border-amber-500/80 bg-amber-500/10 text-white'
+                          : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: st.badgeColor }}
+                        />
+                        <span className="text-xs font-bold">{st.label}</span>
+                      </div>
+                      <div className="mt-1 text-[11px] text-slate-400">{st.description}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Preset Stories */}
+            <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4">
+              <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Ready-to-Render Reference Presets
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(Object.keys(STORY_PRESETS) as StoryPresetId[]).map((id) => {
+                  const p = STORY_PRESETS[id];
+                  const active = activeStory.id === id;
+                  return (
+                    <button
+                      key={id}
+                      onClick={() => applyStory(p)}
+                      className={`rounded-lg border px-3 py-2 text-left transition ${
+                        active
+                          ? 'border-amber-500/80 bg-amber-500/10 text-white'
+                          : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">{p.title}</div>
+                      <div className="mt-0.5 text-[11px] text-slate-400">{p.subtitle}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Playback, Voiceover & Scrubber */}
+            <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setIsPlaying((v) => !v)}
+                    disabled={isExporting}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+                  >
+                    {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                    {isPlaying ? 'Pause' : 'Play'}
+                  </button>
+                  <button
+                    onClick={() => handleScrub(0)}
+                    disabled={isExporting}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    Restart
+                  </button>
+                  <button
+                    onClick={() => {
+                      const next = !audioEnabled;
+                      setAudioEnabled(next);
+                      if (!next && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm ${
+                      audioEnabled
+                        ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                        : 'border-slate-800 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    {audioEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                    {audioEnabled ? 'Voice + SFX On' : 'Voice + SFX Off'}
+                  </button>
+                </div>
+                <span className="font-mono text-xs text-slate-400">
+                  {frameState.timeSec.toFixed(1)}s / {activeStory.durationSec.toFixed(1)}s
+                </span>
+              </div>
+
+              <input
+                type="range"
+                min={0}
+                max={activeStory.durationSec}
+                step={0.05}
+                value={frameState.timeSec}
+                disabled={isExporting}
+                onChange={(e) => {
+                  setIsPlaying(false);
+                  handleScrub(parseFloat(e.target.value));
+                }}
+                className="w-full accent-amber-500"
+              />
+            </div>
+
+            {/* Shot Timeline */}
+            <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4">
+              <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Shot Timeline
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {activeStory.shots.map((shot) => {
+                  const isCurrent =
+                    frameState.timeSec >= shot.startTime && frameState.timeSec < shot.endTime;
+                  return (
+                    <button
+                      key={shot.id}
+                      onClick={() => {
+                        setIsPlaying(false);
+                        handleScrub(shot.startTime + 0.05);
+                      }}
+                      className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition ${
+                        isCurrent
+                          ? 'border-amber-500 bg-amber-500/15 text-white'
+                          : 'border-slate-800/80 bg-slate-950/50 text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      <div>
+                        <div className="font-bold text-amber-400">{shot.act}</div>
+                        <div className="mt-0.5 text-slate-200">{shot.caption}</div>
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-500">
+                        {shot.startTime.toFixed(1)}s
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
