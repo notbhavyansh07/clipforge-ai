@@ -24,33 +24,18 @@ import {
   type StoryPreset,
   type StoryPresetId,
 } from '@/lib/threejsStudio/storyboard';
+import {
+  getRankedVoices,
+  playShotEffect,
+  speakNarrationLine,
+  type VoicePersona,
+} from '@/lib/threejsStudio/voiceAndSfx';
 
 const MASTER_PROMPT_SNIPPET = `Recreate this 2.5D style in Three.js code:
-- Characters: High-DPI 512x1024 2D ink-outlined stickmen (#0F172A strokes, colored pill torsos, expressive eyes/mouths) on PlaneGeometry with alphaTest: 0.5 and castShadow: true.
-- Environments: Painterly CanvasTexture 3D sets + EdgesGeometry ink trim + cutaway cross-sections + readable diegetic 3D screens.
-- Lighting: Warm key DirectionalLight (#FFF4E0, 2048x2048 PCFSoftShadowMap), cool HemisphereLight, volumetric god-ray cone, ACESFilmicToneMapping, SRGBColorSpace.
-- Camera & Pacing: 9:16 PerspectiveCamera(42), cuts every 1.5-3s, push-ins, cutaway reveals, +/-3deg Dutch tilts, borderless centered bold white captions.`;
-
-function playCutSfx() {
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(220, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(90, ctx.currentTime + 0.09);
-    gain.gain.setValueAtTime(0.09, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.09);
-  } catch {
-    // Ignore audio context restrictions before user interaction
-  }
-}
+- Characters: High-DPI 512x1024 2D cel-shaded ink-outlined stickmen (#0F172A strokes, colored pill torsos, expressive eyes/eyebrows/mouths) on PlaneGeometry with alphaTest: 0.5 and castShadow: true.
+- Environments: Painterly CanvasTexture 3D sets + EdgesGeometry ink trim + cutaway cross-sections + readable diegetic 3D screens + volumetric god-rays & dust particles.
+- Lighting: Warm key DirectionalLight (#FFF4E0, 2048x2048 PCFSoftShadowMap), cool HemisphereLight, ACESFilmicToneMapping, SRGBColorSpace.
+- Camera & Pacing: 9:16 PerspectiveCamera(42), cuts every 1.5-3s, FOV punch-ins, cutaway reveals, +/-3deg Dutch tilts, borderless centered bold white pop-in captions.`;
 
 export default function Studio3DPage() {
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -63,6 +48,9 @@ export default function Studio3DPage() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [audioEnabled, setAudioEnabled] = useState(false);
+  const [voicePersona, setVoicePersona] = useState<VoicePersona>('storyteller');
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoiceName, setSelectedVoiceName] = useState<string>('');
   const [isExporting, setIsExporting] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
@@ -73,6 +61,7 @@ export default function Studio3DPage() {
     narration: STORY_PRESETS['prison-bank'].shots[0].narration,
     act: STORY_PRESETS['prison-bank'].shots[0].act,
     shotId: STORY_PRESETS['prison-bank'].shots[0].id,
+    shotProgress: 0,
   });
 
   const timeRef = useRef(0);
@@ -80,8 +69,28 @@ export default function Studio3DPage() {
   isPlayingRef.current = isPlaying;
   const audioEnabledRef = useRef(false);
   audioEnabledRef.current = audioEnabled;
+  const voicePersonaRef = useRef<VoicePersona>(voicePersona);
+  voicePersonaRef.current = voicePersona;
+  const voiceNameRef = useRef<string>(selectedVoiceName);
+  voiceNameRef.current = selectedVoiceName;
   const activeStoryRef = useRef(activeStory);
   activeStoryRef.current = activeStory;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const loadVoices = () => {
+      const ranked = getRankedVoices();
+      setVoices(ranked);
+      if (ranked.length > 0 && !voiceNameRef.current) {
+        setSelectedVoiceName(ranked[0].name);
+      }
+    };
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+    return () => {
+      window.speechSynthesis.onvoiceschanged = null;
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = glCanvasRef.current;
@@ -107,14 +116,12 @@ export default function Studio3DPage() {
         if (nextState.shotId !== lastShotIdRef.current) {
           lastShotIdRef.current = nextState.shotId;
           if (audioEnabledRef.current) {
-            playCutSfx();
-            if ('speechSynthesis' in window) {
-              window.speechSynthesis.cancel();
-              const utter = new SpeechSynthesisUtterance(nextState.narration);
-              utter.rate = 1.12;
-              utter.pitch = 1.0;
-              window.speechSynthesis.speak(utter);
-            }
+            playShotEffect(nextState.act, activeStoryRef.current.style);
+            speakNarrationLine(
+              nextState.narration,
+              voicePersonaRef.current,
+              voiceNameRef.current
+            );
           }
         }
       }
@@ -242,20 +249,29 @@ export default function Studio3DPage() {
 
       ctx.drawImage(glCanvas, 0, 0, 1080, 1920);
 
+      // Pop-in caption animation on shot start
+      const popScale = state.shotProgress < 0.12 ? 1.18 - (state.shotProgress / 0.12) * 0.18 : 1.0;
+      ctx.save();
+      ctx.translate(540, 1480);
+      ctx.scale(popScale, popScale);
       ctx.font = '900 72px Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.lineJoin = 'round';
       ctx.lineWidth = 14;
       ctx.strokeStyle = '#000000';
-      ctx.strokeText(state.caption, 540, 1480);
+      ctx.strokeText(state.caption, 0, 0);
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(state.caption, 540, 1480);
+      ctx.fillText(state.caption, 0, 0);
+      ctx.restore();
 
       await new Promise((r) => setTimeout(r, 1000 / fps));
     }
 
     recorder.stop();
   };
+
+  const popScaleCss =
+    frameState.shotProgress < 0.12 ? 1.16 - (frameState.shotProgress / 0.12) * 0.16 : 1.0;
 
   return (
     <div className="min-h-screen bg-[#070B14] text-slate-100 px-4 py-6 md:px-8">
@@ -310,8 +326,11 @@ export default function Studio3DPage() {
                 className="h-full w-full object-cover"
               />
 
-              {/* Borderless centered bold caption */}
-              <div className="pointer-events-none absolute inset-x-4 bottom-[18%] text-center">
+              {/* Borderless centered bold pop-in caption */}
+              <div
+                className="pointer-events-none absolute inset-x-4 bottom-[18%] text-center transition-transform duration-75"
+                style={{ transform: `scale(${popScaleCss})` }}
+              >
                 <span
                   className="inline-block text-2xl font-black uppercase tracking-tight text-white"
                   style={{
@@ -419,10 +438,10 @@ export default function Studio3DPage() {
               </div>
             </div>
 
-            {/* Playback, Voiceover & Scrubber */}
+            {/* Playback, Neural Human Voice, SFX & Scrubber */}
             <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     onClick={() => setIsPlaying((v) => !v)}
                     disabled={isExporting}
@@ -452,12 +471,40 @@ export default function Studio3DPage() {
                     }`}
                   >
                     {audioEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-                    {audioEnabled ? 'Voice + SFX On' : 'Voice + SFX Off'}
+                    {audioEnabled ? 'Human Voice + SFX On' : 'Voice + SFX Off'}
                   </button>
                 </div>
                 <span className="font-mono text-xs text-slate-400">
                   {frameState.timeSec.toFixed(1)}s / {activeStory.durationSec.toFixed(1)}s
                 </span>
+              </div>
+
+              <div className="mb-3 grid gap-2 sm:grid-cols-2">
+                <select
+                  value={voicePersona}
+                  onChange={(e) => setVoicePersona(e.target.value as VoicePersona)}
+                  className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+                >
+                  <option value="storyteller">Persona: Rick&apos;s Clips Storyteller</option>
+                  <option value="documentary">Persona: Kurzgesagt / Primal Warm</option>
+                  <option value="clinical">Persona: Zack D. Films Crisp</option>
+                  <option value="trailer">Persona: Deep Trailer Narrator</option>
+                </select>
+                <select
+                  value={selectedVoiceName}
+                  onChange={(e) => setSelectedVoiceName(e.target.value)}
+                  className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+                >
+                  {voices.length === 0 ? (
+                    <option value="">Default System Neural Voice</option>
+                  ) : (
+                    voices.slice(0, 12).map((v) => (
+                      <option key={v.name} value={v.name}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))
+                  )}
+                </select>
               </div>
 
               <input
