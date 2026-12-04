@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import {
   createBrickWallTexture,
   createCheckerFloorTexture,
@@ -102,6 +105,12 @@ export function createStudioEngine(
   scene.environment = envTex;
 
   const camera = new THREE.PerspectiveCamera(50, 1080 / 1920, 0.1, 120);
+
+  // Cinematic HDR Bloom Post-Processing (Interstellar Gargantua glow)
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1080, 1920), 0.52, 0.6, 0.78);
+  composer.addPass(bloomPass);
 
   // Sharp Filmic Color-Graded Three-Point Lighting
   const hemi = new THREE.HemisphereLight('#7DD3FC', '#1E293B', 0.85);
@@ -1143,7 +1152,7 @@ export function createStudioEngine(
       secShadowDisc.visible = false;
     }
 
-    renderer.render(scene, camera);
+    composer.render();
 
     return {
       timeSec: Math.max(0, Math.min(tSeconds, currentStory.durationSec)),
@@ -1164,6 +1173,7 @@ export function createStudioEngine(
       applyVisibilityForStory(story);
     },
     dispose: () => {
+      composer.dispose();
       pmrem.dispose();
       envTex.dispose();
       renderer.dispose();
