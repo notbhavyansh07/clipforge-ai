@@ -169,6 +169,7 @@ export function createStudioEngine(
   const cctvLed = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 10), new THREE.MeshBasicMaterial({ color: '#EF4444' }));
   const hangingLamp = new THREE.Group();
   const dirtChunks: THREE.Mesh[] = [];
+  const flyingBills: THREE.Mesh[] = [];
   const sirenLight = new THREE.PointLight('#EF4444', 0, 10);
   {
     const prisonFloor = makeBox(10, 0.3, 6, new THREE.MeshStandardMaterial({
@@ -354,6 +355,12 @@ export function createStudioEngine(
       const stack = makeBox(0.55, 0.22, 0.35, cashMat);
       stack.position.set(10.1 + (c % 2) * 0.6, 0.11 + Math.floor(c / 2) * 0.23, -1.0);
       prisonGroup.add(stack);
+    }
+    // Fluttering 3D Cash Bills (air-drag physics)
+    for (let b = 0; b < 8; b++) {
+      const bill = makeBox(0.28, 0.02, 0.14, new THREE.MeshStandardMaterial({ color: '#4ADE80', roughness: 0.5 }), false, false, false);
+      flyingBills.push(bill);
+      prisonGroup.add(bill);
     }
     for (const mx of [9.3, 10.7]) {
       const bag = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 14), new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.9 }));
@@ -608,10 +615,13 @@ export function createStudioEngine(
     );
     kurzgesagtGroup.add(photonRing);
 
-    // Main Equatorial Relativistic Accretion Disk
+    // Main Equatorial Relativistic Accretion Disk (double-layered for 3D volume)
     const eqDisk = new THREE.Mesh(new THREE.RingGeometry(1.3, 4.1, 128, 16), accretionMat);
     eqDisk.rotation.x = Math.PI / 2 - 0.18;
-    kurzgesagtGroup.add(eqDisk);
+    const eqDisk2 = new THREE.Mesh(new THREE.RingGeometry(1.35, 3.8, 128, 12), accretionMat);
+    eqDisk2.rotation.x = Math.PI / 2 - 0.14;
+    eqDisk2.position.y = 0.06;
+    kurzgesagtGroup.add(eqDisk, eqDisk2);
 
     // Interstellar Gravitational Lensing Bent Halo (arching over & under event horizon)
     const lensedHalo = new THREE.Mesh(new THREE.RingGeometry(1.25, 2.4, 128, 12), lensingMat);
@@ -642,6 +652,11 @@ export function createStudioEngine(
     new THREE.Vector3(1.15, 0.6, 1.05)
   );
   const jetMarker = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 8), new THREE.MeshBasicMaterial({ color: '#FFFFFF' }));
+  const gpsSatellite = new THREE.Group();
+  const pinShockwave = new THREE.Mesh(
+    new THREE.RingGeometry(0.12, 0.18, 24),
+    new THREE.MeshBasicMaterial({ color: '#F87171', transparent: true, opacity: 0.7, side: THREE.DoubleSide })
+  );
   {
     globePivot.add(new THREE.Mesh(
       new THREE.SphereGeometry(1.65, 48, 48),
@@ -651,6 +666,15 @@ export function createStudioEngine(
     globePivot.add(new THREE.Mesh(new THREE.SphereGeometry(1.82, 48, 48), createAtmosphereMaterial('#38BDF8')));
     globePivot.add(new THREE.Mesh(new THREE.TubeGeometry(arcCurve, 48, 0.045, 8, false), new THREE.MeshBasicMaterial({ color: '#FACC15' })));
     globePivot.add(jetMarker);
+
+    // Orbiting GPS Satellite + Solar Panels
+    const satBody = makeBox(0.16, 0.16, 0.22, new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.85 }));
+    const satPanels = makeBox(0.65, 0.02, 0.16, new THREE.MeshStandardMaterial({ color: '#2563EB', metalness: 0.6 }));
+    gpsSatellite.add(satBody, satPanels);
+    geoGlobeGroup.add(gpsSatellite);
+    globePivot.add(pinShockwave);
+    pinShockwave.position.set(1.15, 0.6, 1.05);
+    pinShockwave.lookAt(2.3, 1.2, 2.1);
 
     const pinMat = new THREE.MeshBasicMaterial({ color: '#EF4444' });
     for (const [px, py, pz] of [
@@ -673,7 +697,13 @@ export function createStudioEngine(
   const leafletLeft = makeBox(0.65, 0.08, 0.45, new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.95, roughness: 0.12 }));
   const leafletRight = makeBox(0.65, 0.08, 0.45, new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.95, roughness: 0.12 }));
   const zackCells: THREE.Mesh[] = [];
+  const pressureWave = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.035, 12, 32),
+    new THREE.MeshBasicMaterial({ color: '#FCA5A5', transparent: true, opacity: 0.75 })
+  );
   {
+    pressureWave.rotation.x = Math.PI / 2;
+    zackGroup.add(pressureWave);
     const shell = new THREE.Mesh(
       new THREE.CylinderGeometry(1.18, 1.18, 2.5, 36, 1, true, 0, Math.PI * 1.4),
       new THREE.MeshPhysicalMaterial({ color: '#94A3B8', transparent: true, opacity: 0.34, roughness: 0.1, metalness: 0.2, clearcoat: 1.0, side: THREE.DoubleSide })
@@ -738,12 +768,27 @@ export function createStudioEngine(
     zackGroup.add(zackLight);
   }
 
-  // 8. PRIMAL SPACE (Gold Kapton Foil + Thruster Plume!)
+  // 8. PRIMAL SPACE (Gold Kapton Foil + Thruster Plume + Lunar Regolith Dust!)
   const thrusterPlume = new THREE.Mesh(
     new THREE.ConeGeometry(0.32, 1.0, 16, 1, true),
     new THREE.MeshBasicMaterial({ color: '#38BDF8', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
   );
+  const lunarDish = new THREE.Mesh(
+    new THREE.ConeGeometry(0.28, 0.14, 16, 1, true),
+    new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.9, roughness: 0.15, side: THREE.DoubleSide })
+  );
+  const regolithDust: THREE.Mesh[] = [];
   {
+    lunarDish.position.set(0.55, 2.75, 0.3);
+    lunarDish.rotation.z = -0.6;
+    primalGroup.add(lunarDish);
+
+    const dustMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.95 });
+    for (let d = 0; d < 16; d++) {
+      const speck = new THREE.Mesh(new THREE.DodecahedronGeometry(0.06, 0), dustMat);
+      regolithDust.push(speck);
+      primalGroup.add(speck);
+    }
     const gridFloor = makeBox(12, 0.2, 12, new THREE.MeshStandardMaterial({
       map: createCheckerFloorTexture('#334155', '#1E293B', 6, 6),
       roughness: 0.75,
@@ -934,6 +979,8 @@ export function createStudioEngine(
     starField.rotation.y = tSeconds * 0.02;
     hangingLamp.rotation.z = Math.sin(tSeconds * 1.8) * 0.07;
     airliner.position.x = 3.0 + ((tSeconds * 0.4) % 3.5);
+    airliner.position.y = 3.6 + Math.sin(tSeconds * 3.1) * 0.12;
+    airliner.rotation.z = Math.sin(tSeconds * 2.4) * 0.08;
 
     // Interstellar Black Hole Shader Uniforms + Keplerian Spiraling Matter
     accretionMat.uniforms.uTime.value = tSeconds;
@@ -952,15 +999,28 @@ export function createStudioEngine(
       blackHoleDebris[i].scale.set(stretch, 1, 1);
     }
 
-    // Geo Globe + Cloud Layer + Jet
+    // Geo Globe + Cloud Layer + Jet + GPS Satellite + Pin Shockwave
     globePivot.rotation.y = tSeconds * 0.25;
     cloudLayer.rotation.y = tSeconds * 0.08;
     const jetT = (tSeconds * 0.22) % 1;
     jetMarker.position.copy(arcCurve.getPoint(jetT));
     jetMarker.lookAt(arcCurve.getPoint(Math.min(1, jetT + 0.02)));
 
-    // Primal Space Thruster Pulse
+    const satAngle = tSeconds * 0.9;
+    gpsSatellite.position.set(Math.cos(satAngle) * 2.45, Math.sin(satAngle) * 1.1, Math.sin(satAngle) * 2.1);
+    gpsSatellite.lookAt(0, 0, 0);
+    const waveScale = 1 + ((tSeconds * 1.4) % 1) * 2.2;
+    pinShockwave.scale.set(waveScale, waveScale, 1);
+
+    // Primal Space Thruster Pulse + Regolith Dust Plume + Rotating Dish
     thrusterPlume.scale.set(1, 0.85 + Math.sin(tSeconds * 28) * 0.18, 1);
+    lunarDish.rotation.y = tSeconds * 0.8;
+    for (let d = 0; d < regolithDust.length; d++) {
+      const p = (tSeconds * 0.9 + d / regolithDust.length) % 1;
+      const a = (d / regolithDust.length) * Math.PI * 2;
+      const r = 0.2 + p * 2.2;
+      regolithDust[d].position.set(Math.cos(a) * r, 0.06 + Math.sin(p * Math.PI) * 0.32, Math.sin(a) * r);
+    }
 
     // Parabolic Gravity Physics on Flying Dirt Chunks
     const isDigging = shot.hero.pose === 'dig';
@@ -977,6 +1037,21 @@ export function createStudioEngine(
       }
     }
 
+    // Fluttering 3D Cash Bills in Bank Vault
+    const showCash = shot.act.includes('VAULT') || shot.act.includes('PAYOFF');
+    for (let b = 0; b < flyingBills.length; b++) {
+      flyingBills[b].visible = showCash;
+      if (showCash) {
+        const fall = (tSeconds * 0.45 + b * 0.12) % 1;
+        flyingBills[b].position.set(
+          9.4 + (b % 4) * 0.45 + Math.sin(tSeconds * 3 + b) * 0.25,
+          3.2 - fall * 3.0,
+          0.2 + Math.cos(tSeconds * 2 + b) * 0.35
+        );
+        flyingBills[b].rotation.set(tSeconds * 2.5 + b, tSeconds * 1.8, Math.sin(tSeconds * 4 + b) * 0.6);
+      }
+    }
+
     vaultDoorWheel.rotation.z = tSeconds * 0.45;
     suctionFan.rotation.y = tSeconds * 8.5;
     cctvLed.visible = Math.floor(tSeconds * 2) % 2 === 0;
@@ -984,15 +1059,28 @@ export function createStudioEngine(
       ? Math.max(0, Math.sin(tSeconds * 10) * 14)
       : 0;
 
+    // Zero-G Droplet Physics -> Vortex Suction into Toilet on Act 05
+    const isVacuum = shot.act.includes('VACUUM');
     for (let i = 0; i < spaceDroplets.length; i++) {
-      spaceDroplets[i].position.y = 1.65 + Math.sin(tSeconds * 2.2 + i) * 0.38;
-      spaceDroplets[i].position.x = -0.8 + i * 0.5 + Math.cos(tSeconds * 1.3 + i) * 0.12;
+      if (isVacuum) {
+        const pull = (tSeconds * 0.9 + i * 0.12) % 1;
+        const r = THREE.MathUtils.lerp(1.4, 0.08, pull);
+        const a = pull * 10 + i;
+        spaceDroplets[i].position.set(5.0 + Math.cos(a) * r, THREE.MathUtils.lerp(2.5, 1.3, pull), -0.5 + Math.sin(a) * r);
+      } else {
+        spaceDroplets[i].position.y = 1.65 + Math.sin(tSeconds * 2.2 + i) * 0.38;
+        spaceDroplets[i].position.x = -0.8 + i * 0.5 + Math.cos(tSeconds * 1.3 + i) * 0.12;
+        spaceDroplets[i].position.z = 0.6;
+      }
     }
 
-    // Zack D. Films Valve Leaflets + Bernoulli Accelerated Blood Cells
+    // Zack D. Films Valve Leaflets + Pressure Wave + Bernoulli Blood Flow
     const beatCycle = (tSeconds * 1.6) % 1;
     const openAngle = beatCycle < 0.45 ? Math.sin((beatCycle / 0.45) * Math.PI) * 0.75 : 0;
     leafletLeft.rotation.z = openAngle;
+    pressureWave.position.y = THREE.MathUtils.lerp(0.45, 2.2, beatCycle);
+    const pwScale = 1 + beatCycle * 0.35;
+    pressureWave.scale.set(pwScale, pwScale, 1);
     leafletRight.rotation.z = -openAngle;
     const pulse = 1 + (beatCycle < 0.3 ? Math.sin((beatCycle / 0.3) * Math.PI) * 0.18 : 0);
     zackCore.scale.set(pulse, pulse, pulse);
