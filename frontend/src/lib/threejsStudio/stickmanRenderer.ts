@@ -42,6 +42,31 @@ function drawJointedLimb(
   ctx.stroke();
 }
 
+function drawCartoonHand(ctx: CanvasRenderingContext2D, hx: number, hy: number, isRight: boolean) {
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(hx, hy, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Thumb + finger crease for expressive cartoon hands
+  const thumbX = isRight ? hx - 14 : hx + 14;
+  ctx.beginPath();
+  ctx.ellipse(thumbX, hy - 12, 8, 11, isRight ? -0.4 : 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(hx - 6, hy + 4);
+  ctx.lineTo(hx - 4, hy + 14);
+  ctx.moveTo(hx + 5, hy + 4);
+  ctx.lineTo(hx + 7, hy + 14);
+  ctx.stroke();
+}
+
 function drawEyes(ctx: CanvasRenderingContext2D, cx: number, cy: number, mode: EyeMode, phase: number) {
   const leftX = cx - 27;
   const rightX = cx + 27;
@@ -139,6 +164,9 @@ function drawMouth(ctx: CanvasRenderingContext2D, cx: number, cy: number, mode: 
     ctx.fill();
     ctx.stroke();
 
+    // Upper teeth + tongue
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(cx - 12, cy - 11, 24, 7);
     ctx.fillStyle = '#EF4444';
     ctx.beginPath();
     ctx.ellipse(cx, cy + 15, 11, 7, 0, 0, Math.PI * 2);
@@ -156,6 +184,10 @@ function drawMouth(ctx: CanvasRenderingContext2D, cx: number, cy: number, mode: 
     ctx.beginPath();
     ctx.moveTo(cx - 22, cy + 1);
     ctx.lineTo(cx + 22, cy + 1);
+    ctx.moveTo(cx - 8, cy - 9);
+    ctx.lineTo(cx - 8, cy + 11);
+    ctx.moveTo(cx + 8, cy - 9);
+    ctx.lineTo(cx + 8, cy + 11);
     ctx.stroke();
     return;
   }
@@ -181,7 +213,6 @@ function drawOutfitDetails(
   outfit: OutfitType
 ) {
   if (outfit === 'prisoner') {
-    // Zipper seam + belt + chest inmate ID patch "4072"
     ctx.strokeStyle = INK;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -204,7 +235,6 @@ function drawOutfitDetails(
     ctx.textAlign = 'center';
     ctx.fillText('4072', cx + 30, neckY + 60);
   } else if (outfit === 'astronaut') {
-    // EVA Life-Support Chest Box + Mission Stripes
     ctx.fillStyle = '#38BDF8';
     ctx.fillRect(cx - 56, neckY + 95, 112, 12);
     ctx.fillStyle = '#CBD5E1';
@@ -223,7 +253,6 @@ function drawOutfitDetails(
     ctx.arc(cx + 14, neckY + 58, 7, 0, Math.PI * 2);
     ctx.fill();
   } else if (outfit === 'guard' || outfit === 'pilot') {
-    // Tie + Utility Belt + Gold Star/Wing Badge
     ctx.fillStyle = '#0F172A';
     ctx.beginPath();
     ctx.moveTo(cx - 8, neckY + 14);
@@ -239,7 +268,6 @@ function drawOutfitDetails(
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(cx - 10, hipY - 28, 20, 20);
   } else {
-    // Traveler jacket lapels + backpack straps
     ctx.strokeStyle = '#0F172A';
     ctx.lineWidth = 6;
     ctx.beginPath();
@@ -256,6 +284,7 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   const swing = Math.sin(opts.phase * Math.PI * 2);
+  const breath = Math.sin(opts.phase * Math.PI * 4) * 2.5;
   const bob =
     opts.pose === 'float'
       ? Math.sin(opts.phase * Math.PI * 2) * 18
@@ -264,11 +293,10 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
       : Math.abs(swing) * 8;
 
   const cx = 256;
-  const headY = 210 + bob;
+  const headY = 210 + bob + breath * 0.4;
   const neckY = 302 + bob;
   const hipY = 560 + bob;
 
-  // Articulated 2-segment Legs (hip -> knee -> foot)
   let lKneeX = cx - 44;
   let lKneeY = 735;
   let rKneeX = cx + 44;
@@ -313,17 +341,21 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
   drawJointedLimb(ctx, cx - 24, hipY, lKneeX, lKneeY, leftFootX, leftFootY, 18);
   drawJointedLimb(ctx, cx + 24, hipY, rKneeX, rKneeY, rightFootX, rightFootY, 18);
 
-  // Shoes with sole highlight
-  ctx.fillStyle = INK;
-  ctx.beginPath();
-  ctx.ellipse(leftFootX + 10, leftFootY, 29, 14, 0, 0, Math.PI * 2);
-  ctx.ellipse(rightFootX + 10, rightFootY, 29, 14, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Detailed Shoes with sole highlight
+  for (const fx of [leftFootX, rightFootX]) {
+    const fy = fx === leftFootX ? leftFootY : rightFootY;
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.ellipse(fx + 10, fy, 30, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(fx - 14, fy + 6, 48, 5);
+  }
 
   // Cel-shaded Torso
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(cx - 58, neckY, 116, hipY - neckY + 14, 36);
+  ctx.roundRect(cx - 58 - breath * 0.5, neckY, 116 + breath, hipY - neckY + 14, 36);
   ctx.fillStyle = opts.torsoColor;
   ctx.fill();
   ctx.clip();
@@ -338,10 +370,9 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
   ctx.strokeStyle = INK;
   ctx.lineWidth = 12;
   ctx.beginPath();
-  ctx.roundRect(cx - 58, neckY, 116, hipY - neckY + 14, 36);
+  ctx.roundRect(cx - 58 - breath * 0.5, neckY, 116 + breath, hipY - neckY + 14, 36);
   ctx.stroke();
 
-  // Outfit details
   const inferredOutfit: OutfitType =
     opts.outfit ||
     (opts.hairStyle === 'helmet'
@@ -355,7 +386,6 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
       : 'traveler');
   drawOutfitDetails(ctx, cx, neckY, hipY, inferredOutfit);
 
-  // Collar + Badge
   ctx.fillStyle = '#E2E8F0';
   ctx.strokeStyle = INK;
   ctx.lineWidth = 5;
@@ -374,7 +404,6 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
     ctx.stroke();
   }
 
-  // Articulated 2-segment Arms (shoulder -> elbow -> hand)
   const shoulderY = neckY + 42;
   let lElbowX = cx - 88;
   let lElbowY = shoulderY + 68;
@@ -433,21 +462,9 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
   drawJointedLimb(ctx, cx - 50, shoulderY, lElbowX, lElbowY, lHandX, lHandY, 16);
   drawJointedLimb(ctx, cx + 50, shoulderY, rElbowX, rElbowY, rHandX, rHandY, 16);
 
-  // Hands
-  ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 8;
-  for (const [hx, hy] of [
-    [lHandX, lHandY],
-    [rHandX, rHandY],
-  ]) {
-    ctx.beginPath();
-    ctx.arc(hx, hy, 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
+  drawCartoonHand(ctx, lHandX, lHandY, false);
+  drawCartoonHand(ctx, rHandX, rHandY, true);
 
-  // Hand Props
   if (opts.prop === 'spoon') {
     ctx.strokeStyle = '#94A3B8';
     ctx.lineWidth = 10;
@@ -501,7 +518,7 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
     ctx.stroke();
   }
 
-  // Head (cel-shaded sphere)
+  // Head
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, headY, 85, 0, Math.PI * 2);
@@ -524,6 +541,16 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
   ctx.arc(cx, headY, 85, 0, Math.PI * 2);
   ctx.stroke();
 
+  // Comic exclamation mark + sweat drop on panic/dig
+  if (opts.pose === 'panic') {
+    ctx.fillStyle = '#EF4444';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 5;
+    ctx.font = '900 58px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeText('!', cx + 102, headY - 68);
+    ctx.fillText('!', cx + 102, headY - 68);
+  }
   if (opts.pose === 'panic' || opts.pose === 'dig') {
     ctx.fillStyle = '#38BDF8';
     ctx.strokeStyle = INK;
@@ -541,7 +568,7 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
     ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.moveTo(cx - 18, headY - 82);
-    ctx.quadraticCurveTo(cx - 2, headY - 125, cx + 24, headY - 84);
+    ctx.quadraticCurveTo(cx - 2, headY - 125 + swing * 4, cx + 24, headY - 84);
     ctx.stroke();
   } else if (opts.hairStyle === 'cap') {
     ctx.fillStyle = '#1E3A8A';
@@ -561,7 +588,6 @@ export function drawStickmanToCanvas(canvas: HTMLCanvasElement, opts: StickmanDr
     ctx.beginPath();
     ctx.arc(cx, headY, 106, 0, Math.PI * 2);
     ctx.stroke();
-    // Visor sheen arc
     ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
     ctx.lineWidth = 8;
     ctx.beginPath();
