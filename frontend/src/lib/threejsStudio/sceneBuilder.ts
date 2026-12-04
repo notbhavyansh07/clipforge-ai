@@ -93,7 +93,7 @@ export function createStudioEngine(
   scene.background = new THREE.Color('#0B1220');
   scene.fog = new THREE.Fog('#0B1220', 16, 38);
 
-  const camera = new THREE.PerspectiveCamera(42, 1080 / 1920, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(50, 1080 / 1920, 0.1, 100);
 
   const hemi = new THREE.HemisphereLight('#7DD3FC', '#1E293B', 0.95);
   scene.add(hemi);
@@ -363,6 +363,10 @@ export function createStudioEngine(
     const vaultPoint = new THREE.PointLight('#FDE047', 12, 9);
     vaultPoint.position.set(10.2, 3.2, 0.5);
     prisonGroup.add(vaultPoint);
+
+    const tunnelLantern = new THREE.PointLight('#FBBF24', 12, 9);
+    tunnelLantern.position.set(4.5, -1.2, 1.8);
+    prisonGroup.add(tunnelLantern);
   }
 
   // 2. ZERO-G SPACECRAFT CABIN
@@ -848,7 +852,7 @@ export function createStudioEngine(
     const shakeX = isDramatic ? Math.sin(tSeconds * 34) * 0.035 : 0;
     const shakeY = isDramatic ? Math.cos(tSeconds * 29) * 0.025 : 0;
 
-    camera.fov = isDramatic ? THREE.MathUtils.lerp(42, 37.5, ease) : 42;
+    camera.fov = isDramatic ? THREE.MathUtils.lerp(50, 45, ease) : 50;
     camera.updateProjectionMatrix();
 
     camera.position.set(

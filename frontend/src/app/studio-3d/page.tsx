@@ -328,11 +328,11 @@ export default function Studio3DPage() {
 
               {/* Borderless centered bold pop-in caption */}
               <div
-                className="pointer-events-none absolute inset-x-4 bottom-[18%] text-center transition-transform duration-75"
+                className="pointer-events-none absolute inset-x-3 bottom-[16%] text-center transition-transform duration-75"
                 style={{ transform: `scale(${popScaleCss})` }}
               >
                 <span
-                  className="inline-block text-2xl font-black uppercase tracking-tight text-white"
+                  className="inline-block max-w-full break-words text-xl sm:text-2xl leading-tight font-black uppercase tracking-tight text-white"
                   style={{
                     WebkitTextStroke: '2px #000000',
                     textShadow: '0 4px 14px rgba(0,0,0,0.9)',

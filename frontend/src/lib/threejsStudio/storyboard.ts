@@ -170,10 +170,10 @@ export const STORY_PRESETS: Record<StoryPresetId, StoryPreset> = {
         act: '04 CUTAWAY PROOF',
         startTime: 7.5,
         endTime: 11.5,
-        caption: 'UNDERGROUND CROSS-SECTION',
+        caption: 'UNDERGROUND TUNNEL',
         narration: 'Instead of heading toward freedom, he tunneled straight across the street.',
-        startPos: [3.6, 0.2, 11.8],
-        endPos: [5.4, -0.4, 10.6],
+        startPos: [3.8, -0.2, 13.5],
+        endPos: [5.4, -0.4, 12.2],
         startLookAt: [3.2, -0.4, 0],
         endLookAt: [5.4, -0.4, 0],
         rollDeg: 0,
@@ -507,8 +507,8 @@ export const STORY_PRESETS: Record<StoryPresetId, StoryPreset> = {
         endTime: 3.0,
         caption: 'A STAR COLLAPSES',
         narration: 'When a giant star runs out of fuel, gravity crushes it inward.',
-        startPos: [0, 1.8, 7.5],
-        endPos: [0, 1.2, 5.2],
+        startPos: [0, 1.8, 9.6],
+        endPos: [0, 1.2, 7.8],
         startLookAt: [0, 0, 0],
         endLookAt: [0, 0, 0],
         hero: { x: 0, y: 0, z: 0, pose: 'idle', eyeMode: 'normal', mouthMode: 'smile' },
@@ -520,8 +520,8 @@ export const STORY_PRESETS: Record<StoryPresetId, StoryPreset> = {
         endTime: 6.0,
         caption: 'TIME SLOWS DOWN',
         narration: 'Near the event horizon, time ticks slower than anywhere else.',
-        startPos: [-4.2, 2.4, 5.5],
-        endPos: [-2.4, 1.5, 4.2],
+        startPos: [-4.2, 2.4, 8.2],
+        endPos: [-2.4, 1.5, 6.8],
         startLookAt: [0, 0, 0],
         endLookAt: [0, 0, 0],
         rollDeg: -2,
@@ -583,8 +583,8 @@ export const STORY_PRESETS: Record<StoryPresetId, StoryPreset> = {
         endTime: 3.0,
         caption: 'LOOK AT THIS ROUTE',
         narration: 'Why do flights curve north toward the Arctic instead of flying straight?',
-        startPos: [0, 1.8, 6.2],
-        endPos: [0.5, 1.4, 4.6],
+        startPos: [0, 1.8, 8.4],
+        endPos: [0.5, 1.4, 7.0],
         startLookAt: [0, 0, 0],
         endLookAt: [0, 0, 0],
         hero: { x: 0, y: 0, z: 0, pose: 'idle', eyeMode: 'normal', mouthMode: 'smile' },
@@ -645,8 +645,8 @@ export const STORY_PRESETS: Record<StoryPresetId, StoryPreset> = {
         endTime: 3.2,
         caption: 'INSIDE THE CHAMBER',
         narration: 'Every heartbeat pushes pressure against a razor-thin valve.',
-        startPos: [0, 1.5, 5.4],
-        endPos: [0, 1.0, 3.8],
+        startPos: [0, 1.5, 7.2],
+        endPos: [0, 1.0, 5.8],
         startLookAt: [0, 0.5, 0],
         endLookAt: [0, 0.5, 0],
         hero: { x: 0, y: 0, z: 0, pose: 'idle', eyeMode: 'normal', mouthMode: 'smile' },
@@ -658,8 +658,8 @@ export const STORY_PRESETS: Record<StoryPresetId, StoryPreset> = {
         endTime: 7.5,
         caption: 'X-RAY CROSS-SECTION',
         narration: 'When it fails, blood leaks backward instead of moving forward.',
-        startPos: [3.0, 1.6, 4.2],
-        endPos: [1.8, 0.9, 3.0],
+        startPos: [3.0, 1.6, 6.4],
+        endPos: [1.8, 0.9, 5.2],
         startLookAt: [0, 0.4, 0],
         endLookAt: [0, 0.4, 0],
         rollDeg: 2.5,
@@ -766,8 +766,8 @@ export function buildCustomStoryPreset(
   hookOverride?: string
 ): StoryPreset {
   const topic = rawTopic.trim() || 'How Deep Sea Submarines Survive Pressure';
-  const shortLabel = topic.toUpperCase().slice(0, 26);
-  const hookCaption = (hookOverride || shortLabel).toUpperCase().slice(0, 28);
+  const shortLabel = topic.toUpperCase().slice(0, 22);
+  const hookCaption = (hookOverride || shortLabel).toUpperCase().slice(0, 22);
 
   const isPrisonSet = style === 'ricks-clips';
   const shots: ShotSpec[] = [
@@ -778,8 +778,8 @@ export function buildCustomStoryPreset(
       endTime: 3.0,
       caption: hookCaption,
       narration: `${topic}. Most people get this completely wrong.`,
-      startPos: [0.4, 2.2, 5.4],
-      endPos: [0.0, 1.8, 3.8],
+      startPos: [0.4, 2.2, 7.6],
+      endPos: [0.0, 1.8, 6.0],
       startLookAt: [0, 1.2, 0],
       endLookAt: [0, 1.2, 0],
       rollDeg: -2.5,
