@@ -640,16 +640,42 @@ export function createStudioEngine(
     }
   }
 
-  // 5. KURZGESAGT COSMIC PLANET & MAGNETIC SHIELD (No Black Hole!)
+  // 5. KURZGESAGT COSMIC PLANET & MAGNETIC SHIELD (Zero Black Hole — Detailed Magnetosphere!)
   const kurzRing1 = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.06, 16, 64), new THREE.MeshBasicMaterial({ color: '#38BDF8' }));
   const kurzRing2 = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.05, 16, 64), new THREE.MeshBasicMaterial({ color: '#EC4899' }));
   const solarParticles: THREE.Mesh[] = [];
   {
     const planet = new THREE.Mesh(
-      new THREE.SphereGeometry(1.25, 36, 36),
-      new THREE.MeshStandardMaterial({ map: createEarthMapTexture(), roughness: 0.55 })
+      new THREE.SphereGeometry(1.25, 48, 48),
+      new THREE.MeshStandardMaterial({ map: createEarthMapTexture(), roughness: 0.48, metalness: 0.1 })
     );
     kurzgesagtGroup.add(planet);
+
+    // Atmospheric Fresnel Glow + Polar Aurora Rings
+    kurzgesagtGroup.add(new THREE.Mesh(new THREE.SphereGeometry(1.42, 48, 48), createAtmosphereMaterial('#38BDF8')));
+    for (const py of [1.18, -1.18]) {
+      const aurora = new THREE.Mesh(
+        new THREE.TorusGeometry(0.42, 0.045, 12, 36),
+        new THREE.MeshBasicMaterial({ color: '#22C55E', transparent: true, opacity: 0.85 })
+      );
+      aurora.rotation.x = Math.PI / 2;
+      aurora.position.y = py;
+      kurzgesagtGroup.add(aurora);
+    }
+
+    // 3D Magnetosphere Field Arcs (North -> South Pole)
+    const fieldMat = new THREE.MeshBasicMaterial({ color: '#38BDF8', transparent: true, opacity: 0.55 });
+    for (let f = 0; f < 4; f++) {
+      const angle = (f / 4) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const fieldCurve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(cos * 0.35, 1.22, sin * 0.35),
+        new THREE.Vector3(cos * 2.8, 0.0, sin * 2.8),
+        new THREE.Vector3(cos * 0.35, -1.22, sin * 0.35)
+      );
+      kurzgesagtGroup.add(new THREE.Mesh(new THREE.TubeGeometry(fieldCurve, 32, 0.03, 8, false), fieldMat));
+    }
 
     kurzRing1.rotation.x = 1.2;
     kurzRing2.rotation.x = -1.1;
@@ -657,7 +683,7 @@ export function createStudioEngine(
     kurzgesagtGroup.add(kurzRing1, kurzRing2);
 
     const sunOrb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.45, 24, 24),
+      new THREE.SphereGeometry(0.48, 24, 24),
       new THREE.MeshBasicMaterial({ color: '#FACC15' })
     );
     sunOrb.position.set(-3.2, 2.2, -1.5);
