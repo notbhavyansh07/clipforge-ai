@@ -273,19 +273,28 @@ export default function Studio3DPage() {
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, 1080, 1920);
 
-      // Pop-in caption animation on shot start
-      const popScale = state.shotProgress < 0.12 ? 1.18 - (state.shotProgress / 0.12) * 0.18 : 1.0;
+      // Pop-in Word-by-Word Gold Karaoke Caption (Instagram Reel style)
+      const popScale = state.shotProgress < 0.12 ? 1.16 - (state.shotProgress / 0.12) * 0.16 : 1.0;
+      const words = state.caption.split(/\s+/).filter(Boolean);
+      const activeIdx = Math.min(words.length - 1, Math.floor(state.shotProgress * words.length));
       ctx.save();
       ctx.translate(540, 1480);
       ctx.scale(popScale, popScale);
-      ctx.font = '900 72px Inter, system-ui, sans-serif';
-      ctx.textAlign = 'center';
+      ctx.font = '900 66px Inter, system-ui, sans-serif';
       ctx.lineJoin = 'round';
       ctx.lineWidth = 14;
-      ctx.strokeStyle = '#000000';
-      ctx.strokeText(state.caption, 0, 0);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(state.caption, 0, 0);
+      const gap = 20;
+      const widths = words.map((w) => ctx.measureText(w).width);
+      const totalW = widths.reduce((a, b) => a + b, 0) + Math.max(0, words.length - 1) * gap;
+      let cursorX = -totalW / 2;
+      ctx.textAlign = 'left';
+      for (let wi = 0; wi < words.length; wi++) {
+        ctx.strokeStyle = '#000000';
+        ctx.strokeText(words[wi], cursorX, 0);
+        ctx.fillStyle = wi === activeIdx ? '#FACC15' : '#FFFFFF';
+        ctx.fillText(words[wi], cursorX, 0);
+        cursorX += widths[wi] + gap;
+      }
       ctx.restore();
 
       await new Promise((r) => setTimeout(r, 1000 / fps));
@@ -359,19 +368,26 @@ export default function Studio3DPage() {
                 }}
               />
 
-              {/* Borderless centered bold pop-in caption */}
+              {/* Word-by-word gold karaoke pop-in caption (Instagram Reel style) */}
               <div
                 className="pointer-events-none absolute inset-x-3 bottom-[16%] text-center transition-transform duration-75"
                 style={{ transform: `scale(${popScaleCss})` }}
               >
                 <span
-                  className="inline-block max-w-full break-words px-2 text-lg sm:text-xl leading-tight font-black uppercase tracking-tight text-white"
+                  className="inline-flex flex-wrap justify-center gap-x-1.5 max-w-full px-2 text-lg sm:text-xl leading-tight font-black uppercase tracking-tight"
                   style={{
                     WebkitTextStroke: '2px #000000',
                     textShadow: '0 4px 14px rgba(0,0,0,0.9)',
                   }}
                 >
-                  {frameState.caption}
+                  {frameState.caption.split(/\s+/).filter(Boolean).map((word, idx, arr) => {
+                    const activeIdx = Math.min(arr.length - 1, Math.floor(frameState.shotProgress * arr.length));
+                    return (
+                      <span key={idx} className={idx === activeIdx ? 'text-amber-400' : 'text-white'}>
+                        {word}
+                      </span>
+                    );
+                  })}
                 </span>
               </div>
 

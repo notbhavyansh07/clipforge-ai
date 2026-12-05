@@ -511,6 +511,7 @@ export function createStudioEngine(
     new THREE.ConeGeometry(0.16, 0.36, 10),
     new THREE.MeshStandardMaterial({ color: '#16A34A', roughness: 0.4 })
   );
+  const thoughtGroup = new THREE.Group();
   {
     const cliffBody = makeBox(4.8, 5.2, 3.2, new THREE.MeshStandardMaterial({
       map: createSoilStrataTexture(),
@@ -545,6 +546,18 @@ export function createStudioEngine(
     snakeHead.rotation.z = -Math.PI / 2;
     snakeHead.position.set(0.2, 0.25, 1.15);
     cliffGroup.add(snakeHead);
+
+    // Diegetic Thought-Bubble Cards during 05 BLIND THOUGHTS
+    const leftBubble = makeBox(1.45, 0.8, 0.06, new THREE.MeshStandardMaterial({
+      map: createScreenTexture('WHY NOT', 'PULLING HARDER?!', '#FACC15', '#1E1B18'),
+    }));
+    leftBubble.position.set(-0.9, 3.3, 0.5);
+    const rightBubble = makeBox(1.45, 0.8, 0.06, new THREE.MeshStandardMaterial({
+      map: createScreenTexture('WHY NOT', 'CLIMBING UP?!', '#FACC15', '#1E1B18'),
+    }));
+    rightBubble.position.set(1.3, 2.1, 0.5);
+    thoughtGroup.add(leftBubble, rightBubble);
+    cliffGroup.add(thoughtGroup);
   }
 
   // 3. AIRPORT TERMINAL
@@ -1047,7 +1060,8 @@ export function createStudioEngine(
     // Kurzgesagt Cosmic Planet & Magnetic Shield Particles (No Black Hole!)
     kurzRing1.rotation.z = tSeconds * 0.45;
     kurzRing2.rotation.z = -tSeconds * 0.35;
-    snakeHead.position.x = 0.2 + Math.sin(tSeconds * 4.5) * 0.14;
+    snakeHead.position.x = 0.2 + Math.sin(tSeconds * 5.2) * 0.18;
+    thoughtGroup.visible = shot.act.includes('THOUGHTS');
     for (let i = 0; i < solarParticles.length; i++) {
       const flow = (tSeconds * 0.32 + i / solarParticles.length) % 1;
       const sx = THREE.MathUtils.lerp(-3.5, 3.5, flow);
