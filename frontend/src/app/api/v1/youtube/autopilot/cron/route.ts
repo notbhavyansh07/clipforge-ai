@@ -125,6 +125,61 @@ async function uploadShortDirect(
   return data.id;
 }
 
+async function crossPostInstagramReel(
+  videoPublicUrl: string,
+  caption: string
+): Promise<{ published: boolean; mediaId?: string; reason?: string }> {
+  const igToken = process.env.INSTAGRAM_ACCESS_TOKEN;
+  const igAccountId = process.env.INSTAGRAM_ACCOUNT_ID;
+  if (!igToken || !igAccountId) {
+    return { published: false, reason: 'INSTAGRAM_ACCESS_TOKEN or INSTAGRAM_ACCOUNT_ID not configured on Render' };
+  }
+
+  try {
+    const createRes = await fetch(`https://graph.facebook.com/v21.0/${igAccountId}/media`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        media_type: 'REELS',
+        video_url: videoPublicUrl,
+        caption,
+        share_to_feed: true,
+        access_token: igToken,
+      }),
+    });
+    const createData = await createRes.json().catch(() => ({}));
+    const creationId = createData?.id;
+    if (!creationId) {
+      return { published: false, reason: createData?.error?.message || 'IG media container failed' };
+    }
+
+    // Poll until FINISHED (up to 45s)
+    for (let i = 0; i < 15; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      const statusRes = await fetch(
+        `https://graph.facebook.com/v21.0/${creationId}?fields=status_code&access_token=${encodeURIComponent(igToken)}`
+      );
+      const statusData = await statusRes.json().catch(() => ({}));
+      if (statusData?.status_code === 'FINISHED') break;
+      if (statusData?.status_code === 'ERROR') {
+        return { published: false, reason: 'IG video processing error' };
+      }
+    }
+
+    const pubRes = await fetch(`https://graph.facebook.com/v21.0/${igAccountId}/media_publish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ creation_id: creationId, access_token: igToken }),
+    });
+    const pubData = await pubRes.json().catch(() => ({}));
+    return pubData?.id
+      ? { published: true, mediaId: String(pubData.id) }
+      : { published: false, reason: pubData?.error?.message || 'IG media_publish failed' };
+  } catch (err: any) {
+    return { published: false, reason: err?.message || 'IG cross-post error' };
+  }
+}
+
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
@@ -287,11 +342,19 @@ export async function GET(request: Request) {
 
     uploadedToday.add(dedupeKey);
     const youtubeUrl = `https://youtube.com/shorts/${videoId}`;
+
+    // Cross-post the exact same clip simultaneously to @stickmantaleshq on Instagram Reels
+    const fileName = path.basename(mp4Path);
+    const publicHost = (process.env.NEXT_PUBLIC_SITE_URL || 'https://clipforge-frontend-04i1.onrender.com').replace(/\/$/, '');
+    const igResult = await crossPostInstagramReel(`${publicHost}/clips/${fileName}`, seoDescription);
+
     await notifyTelegram({
       title: clip.title,
       clipId: clip.id,
       youtubeUrl,
-      statusLabel: `Slot #${slotNumber} Published`,
+      statusLabel: igResult.published
+        ? `Slot #${slotNumber} Published (YT + IG)`
+        : `Slot #${slotNumber} Published (YT)`,
     });
 
     return NextResponse.json({
@@ -302,6 +365,9 @@ export async function GET(request: Request) {
       title: clip.title,
       youtube_video_id: videoId,
       youtube_url: youtubeUrl,
+      instagram_published: igResult.published,
+      instagram_media_id: igResult.mediaId || null,
+      instagram_note: igResult.reason || null,
       source: 'direct_nextjs_autopilot',
     });
   } catch (err: any) {
