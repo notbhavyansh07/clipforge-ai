@@ -281,6 +281,16 @@ export default function AutoPilotPage() {
             <span className="text-xs font-mono text-purple-300 bg-purple-950/80 px-3 py-1 rounded-xl border border-purple-800">
               {status?.channel_title || '@salviashu02'}
             </span>
+            <a
+              href="https://www.instagram.com/stickmantaleshq/"
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-mono text-pink-300 bg-pink-950/70 hover:bg-pink-900/70 px-3 py-1 rounded-xl border border-pink-700/60 flex items-center gap-1.5 transition"
+              title="Connected Instagram Reels Account"
+            >
+              <span className="w-2 h-2 rounded-full bg-pink-400" />
+              <span>IG: @stickmantaleshq</span>
+            </a>
           </div>
         </div>
 
