@@ -1,8 +1,5 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import {
   createBrickWallTexture,
   createCheckerFloorTexture,
@@ -14,7 +11,7 @@ import {
   createScreenTexture,
   createSoilStrataTexture,
 } from './painterlyTextures';
-import { createAccretionDiskMaterial, createAtmosphereMaterial } from './shaders';
+import { createAtmosphereMaterial } from './shaders';
 import {
   createStickmanTexture,
   drawStickmanToCanvas,
@@ -91,7 +88,7 @@ export function createStudioEngine(
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.16;
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -99,24 +96,19 @@ export function createStudioEngine(
   scene.background = new THREE.Color('#0B1220');
   scene.fog = new THREE.Fog('#0B1220', 18, 42);
 
-  // Studio PBR Environment Reflections (for realistic metals, glass, foil & valves)
+  // Studio PBR Environment Reflections (subtle for crisp metals without glare)
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
+  scene.environmentIntensity = 0.45;
 
   const camera = new THREE.PerspectiveCamera(50, 1080 / 1920, 0.1, 120);
 
-  // Cinematic HDR Bloom Post-Processing (Interstellar Gargantua glow)
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1080, 1920), 0.52, 0.6, 0.78);
-  composer.addPass(bloomPass);
-
-  // Sharp Filmic Color-Graded Three-Point Lighting
+  // Balanced Studio Three-Point Lighting (no whiteout/blowout)
   const hemi = new THREE.HemisphereLight('#7DD3FC', '#1E293B', 0.85);
   scene.add(hemi);
 
-  const keyLight = new THREE.DirectionalLight('#FFEAD5', 2.65);
+  const keyLight = new THREE.DirectionalLight('#FFF4E0', 1.85);
   keyLight.position.set(5, 9, 6);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
@@ -155,6 +147,7 @@ export function createStudioEngine(
 
   const prisonGroup = new THREE.Group();
   const spaceGroup = new THREE.Group();
+  const cliffGroup = new THREE.Group();
   const airportGroup = new THREE.Group();
   const tibetGroup = new THREE.Group();
   const kurzgesagtGroup = new THREE.Group();
@@ -165,6 +158,7 @@ export function createStudioEngine(
   scene.add(
     prisonGroup,
     spaceGroup,
+    cliffGroup,
     airportGroup,
     tibetGroup,
     kurzgesagtGroup,
@@ -512,6 +506,47 @@ export function createStudioEngine(
     }
   }
 
+  // 2B. CLIFF, BOULDER & CAVE SNAKE (Instagram Reel Dgg7gmjvAOL inspiration)
+  const snakeHead = new THREE.Mesh(
+    new THREE.ConeGeometry(0.16, 0.36, 10),
+    new THREE.MeshStandardMaterial({ color: '#16A34A', roughness: 0.4 })
+  );
+  {
+    const cliffBody = makeBox(4.8, 5.2, 3.2, new THREE.MeshStandardMaterial({
+      map: createSoilStrataTexture(),
+      color: '#B45309',
+      roughness: 0.92,
+    }));
+    cliffBody.position.set(-2.4, -0.8, -0.4);
+    cliffGroup.add(cliffBody);
+
+    // Giant Cracked Boulder crushing the hero
+    const boulder = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(1.25, 1),
+      new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.95 })
+    );
+    boulder.position.set(-1.3, 2.35, 0.1);
+    boulder.castShadow = true;
+    addInkEdges(boulder);
+    cliffGroup.add(boulder);
+
+    // Cave Alcove + Coiled Green Snake
+    const caveVoid = makeBox(1.8, 0.95, 0.6, new THREE.MeshStandardMaterial({ color: '#1C1917', roughness: 1 }));
+    caveVoid.position.set(-0.6, 0.25, 0.95);
+    cliffGroup.add(caveVoid);
+
+    const snakeBody = new THREE.Mesh(
+      new THREE.TorusGeometry(0.42, 0.09, 10, 24, Math.PI * 1.2),
+      new THREE.MeshStandardMaterial({ color: '#22C55E', roughness: 0.45 })
+    );
+    snakeBody.position.set(-0.4, 0.22, 1.15);
+    cliffGroup.add(snakeBody);
+
+    snakeHead.rotation.z = -Math.PI / 2;
+    snakeHead.position.set(0.2, 0.25, 1.15);
+    cliffGroup.add(snakeHead);
+  }
+
   // 3. AIRPORT TERMINAL
   {
     const floor = makeBox(12, 0.3, 6, new THREE.MeshStandardMaterial({
@@ -605,46 +640,36 @@ export function createStudioEngine(
     }
   }
 
-  // 5. KURZGESAGT / INTERSTELLAR GARGANTUA BLACK HOLE (GLSL SHADERS + KEPLERIAN PHYSICS!)
-  const accretionMat = createAccretionDiskMaterial();
-  const lensingMat = createAccretionDiskMaterial();
-  const blackHoleDebris: THREE.Mesh[] = [];
+  // 5. KURZGESAGT COSMIC PLANET & MAGNETIC SHIELD (No Black Hole!)
+  const kurzRing1 = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.06, 16, 64), new THREE.MeshBasicMaterial({ color: '#38BDF8' }));
+  const kurzRing2 = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.05, 16, 64), new THREE.MeshBasicMaterial({ color: '#EC4899' }));
+  const solarParticles: THREE.Mesh[] = [];
   {
-    // Event Horizon Shadow Sphere
-    const eventHorizon = new THREE.Mesh(
-      new THREE.SphereGeometry(1.15, 48, 48),
-      new THREE.MeshBasicMaterial({ color: '#000000' })
+    const planet = new THREE.Mesh(
+      new THREE.SphereGeometry(1.25, 36, 36),
+      new THREE.MeshStandardMaterial({ map: createEarthMapTexture(), roughness: 0.55 })
     );
-    kurzgesagtGroup.add(eventHorizon);
+    kurzgesagtGroup.add(planet);
 
-    // Razor-sharp Photon Ring
-    const photonRing = new THREE.Mesh(
-      new THREE.TorusGeometry(1.18, 0.035, 24, 96),
-      new THREE.MeshBasicMaterial({ color: '#FFFBEB' })
+    kurzRing1.rotation.x = 1.2;
+    kurzRing2.rotation.x = -1.1;
+    kurzRing2.rotation.y = 0.4;
+    kurzgesagtGroup.add(kurzRing1, kurzRing2);
+
+    const sunOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 24, 24),
+      new THREE.MeshBasicMaterial({ color: '#FACC15' })
     );
-    kurzgesagtGroup.add(photonRing);
+    sunOrb.position.set(-3.2, 2.2, -1.5);
+    kurzgesagtGroup.add(sunOrb);
 
-    // Main Equatorial Relativistic Accretion Disk (double-layered for 3D volume)
-    const eqDisk = new THREE.Mesh(new THREE.RingGeometry(1.3, 4.1, 128, 16), accretionMat);
-    eqDisk.rotation.x = Math.PI / 2 - 0.18;
-    const eqDisk2 = new THREE.Mesh(new THREE.RingGeometry(1.35, 3.8, 128, 12), accretionMat);
-    eqDisk2.rotation.x = Math.PI / 2 - 0.14;
-    eqDisk2.position.y = 0.06;
-    kurzgesagtGroup.add(eqDisk, eqDisk2);
-
-    // Interstellar Gravitational Lensing Bent Halo (arching over & under event horizon)
-    const lensedHalo = new THREE.Mesh(new THREE.RingGeometry(1.25, 2.4, 128, 12), lensingMat);
-    lensedHalo.rotation.y = 0.08;
-    kurzgesagtGroup.add(lensedHalo);
-
-    // 240 Keplerian Spiraling Matter / Spaghettification Particles
-    const colors = ['#FFFBEB', '#F59E0B', '#EC4899', '#38BDF8'];
-    for (let i = 0; i < 60; i++) {
+    const colors = ['#FACC15', '#38BDF8', '#EC4899', '#22C55E'];
+    for (let i = 0; i < 36; i++) {
       const sat = new THREE.Mesh(
-        new THREE.SphereGeometry(0.05 + (i % 3) * 0.025, 12, 12),
+        new THREE.SphereGeometry(0.07 + (i % 3) * 0.025, 12, 12),
         new THREE.MeshBasicMaterial({ color: colors[i % colors.length] })
       );
-      blackHoleDebris.push(sat);
+      solarParticles.push(sat);
       kurzgesagtGroup.add(sat);
     }
   }
@@ -816,20 +841,20 @@ export function createStudioEngine(
     thrusterPlume.position.set(0, 0.35, 0);
     primalGroup.add(thrusterPlume);
 
-    const legMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.85, roughness: 0.22 });
+    const legMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.7, roughness: 0.3 });
     for (const [lx, lz] of [
-      [-1.05, -1.05],
-      [1.05, -1.05],
-      [-1.05, 1.05],
-      [1.05, 1.05],
+      [-0.95, -0.95],
+      [0.95, -0.95],
+      [-0.95, 0.95],
+      [0.95, 0.95],
     ]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 8), legMat);
-      leg.position.set(lx * 0.8, 0.6, lz * 0.8);
-      leg.rotation.z = lx > 0 ? -0.38 : 0.38;
-      leg.rotation.x = lz > 0 ? 0.38 : -0.38;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.15, 8), legMat);
+      leg.position.set(lx * 0.78, 0.58, lz * 0.78);
+      leg.rotation.z = lx > 0 ? -0.35 : 0.35;
+      leg.rotation.x = lz > 0 ? 0.35 : -0.35;
       primalGroup.add(leg);
 
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.08, 12), legMat);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.08, 12), legMat);
       pad.position.set(lx, 0.04, lz);
       primalGroup.add(pad);
     }
@@ -913,12 +938,14 @@ export function createStudioEngine(
 
   function applyVisibilityForStory(story: StoryPreset) {
     const isSpace = story.id === 'space-flush';
+    const isCliff = story.id === 'cliff-boulder';
     const isAirport = story.id === 'airport-man';
     const isTibet = story.id === 'tibet-planes';
-    const isPrison = story.style === 'ricks-clips' && !isSpace && !isAirport && !isTibet;
+    const isPrison = story.style === 'ricks-clips' && !isSpace && !isCliff && !isAirport && !isTibet;
 
     prisonGroup.visible = isPrison;
     spaceGroup.visible = story.style === 'ricks-clips' && isSpace;
+    cliffGroup.visible = story.style === 'ricks-clips' && isCliff;
     airportGroup.visible = story.style === 'ricks-clips' && isAirport;
     tibetGroup.visible = story.style === 'ricks-clips' && isTibet;
     kurzgesagtGroup.visible = story.style === 'kurzgesagt';
@@ -935,8 +962,8 @@ export function createStudioEngine(
       isSpace;
 
     const bgByStyle: Record<StoryPreset['style'], string> = {
-      'ricks-clips': isSpace ? '#061126' : isTibet ? '#0F172A' : '#0B1220',
-      kurzgesagt: '#04020D',
+      'ricks-clips': isSpace ? '#061126' : isCliff ? '#3B2314' : isTibet ? '#0F172A' : '#0B1220',
+      kurzgesagt: '#09051A',
       'geo-globe': '#020B18',
       'zack-d-films': '#0B1120',
       'primal-space': '#020617',
@@ -991,21 +1018,15 @@ export function createStudioEngine(
     airliner.position.y = 3.6 + Math.sin(tSeconds * 3.1) * 0.12;
     airliner.rotation.z = Math.sin(tSeconds * 2.4) * 0.08;
 
-    // Interstellar Black Hole Shader Uniforms + Keplerian Spiraling Matter
-    accretionMat.uniforms.uTime.value = tSeconds;
-    lensingMat.uniforms.uTime.value = tSeconds * 0.85;
-    for (let i = 0; i < blackHoleDebris.length; i++) {
-      const life = (tSeconds * 0.18 + i / blackHoleDebris.length) % 1;
-      const radius = THREE.MathUtils.lerp(4.0, 1.25, life);
-      const omega = 1.8 / Math.pow(radius, 1.35);
-      const angle = i * 2.1 + tSeconds * omega;
-      const stretch = 1 + life * 1.6;
-      blackHoleDebris[i].position.set(
-        Math.cos(angle) * radius,
-        (Math.sin(i * 1.7) * 0.15) * (1 - life),
-        Math.sin(angle) * radius * 0.42
-      );
-      blackHoleDebris[i].scale.set(stretch, 1, 1);
+    // Kurzgesagt Cosmic Planet & Magnetic Shield Particles (No Black Hole!)
+    kurzRing1.rotation.z = tSeconds * 0.45;
+    kurzRing2.rotation.z = -tSeconds * 0.35;
+    snakeHead.position.x = 0.2 + Math.sin(tSeconds * 4.5) * 0.14;
+    for (let i = 0; i < solarParticles.length; i++) {
+      const flow = (tSeconds * 0.32 + i / solarParticles.length) % 1;
+      const sx = THREE.MathUtils.lerp(-3.5, 3.5, flow);
+      const deflect = Math.abs(sx) < 1.8 ? (i % 2 === 0 ? 1 : -1) * (1.8 - Math.abs(sx)) * 0.9 : 0;
+      solarParticles[i].position.set(sx, ((i % 7) - 3) * 0.35 + deflect, Math.sin(i * 1.4) * 0.8);
     }
 
     // Geo Globe + Cloud Layer + Jet + GPS Satellite + Pin Shockwave
@@ -1106,14 +1127,15 @@ export function createStudioEngine(
 
     if (currentStory.style === 'ricks-clips') {
       heroMesh.visible = true;
-      heroShadowDisc.visible = true;
       const isSpace = currentStory.id === 'space-flush';
+      const isCliff = currentStory.id === 'cliff-boulder';
       const isAirport = currentStory.id === 'airport-man';
       const isTibet = currentStory.id === 'tibet-planes';
+      heroShadowDisc.visible = !isCliff;
 
       drawStickmanToCanvas(heroCanvasTex.canvas, {
-        torsoColor: isSpace ? '#F8FAFC' : isAirport ? '#0EA5E9' : isTibet ? '#10B981' : '#F97316',
-        outfit: isSpace ? 'astronaut' : isAirport ? 'traveler' : isTibet ? 'traveler' : 'prisoner',
+        torsoColor: isSpace ? '#F8FAFC' : isCliff ? '#0284C7' : isAirport ? '#0EA5E9' : isTibet ? '#10B981' : '#F97316',
+        outfit: isSpace ? 'astronaut' : isCliff ? 'traveler' : isAirport ? 'traveler' : isTibet ? 'traveler' : 'prisoner',
         hairStyle: isSpace ? 'helmet' : 'tuft',
         eyeMode: shot.hero.eyeMode,
         mouthMode: shot.hero.mouthMode,
@@ -1127,10 +1149,10 @@ export function createStudioEngine(
 
       if (shot.secondary && shot.secondary.visible) {
         secMesh.visible = true;
-        secShadowDisc.visible = true;
+        secShadowDisc.visible = !isCliff;
         drawStickmanToCanvas(secCanvasTex.canvas, {
           torsoColor: shot.secondary.torsoColor,
-          outfit: shot.secondary.hairStyle === 'pilot' ? 'pilot' : 'guard',
+          outfit: isCliff ? 'dress' : shot.secondary.hairStyle === 'pilot' ? 'pilot' : 'guard',
           hairStyle: shot.secondary.hairStyle,
           badge: shot.secondary.badge,
           eyeMode: shot.secondary.eyeMode,
@@ -1152,7 +1174,7 @@ export function createStudioEngine(
       secShadowDisc.visible = false;
     }
 
-    composer.render();
+    renderer.render(scene, camera);
 
     return {
       timeSec: Math.max(0, Math.min(tSeconds, currentStory.durationSec)),
@@ -1173,7 +1195,6 @@ export function createStudioEngine(
       applyVisibilityForStory(story);
     },
     dispose: () => {
-      composer.dispose();
       pmrem.dispose();
       envTex.dispose();
       renderer.dispose();

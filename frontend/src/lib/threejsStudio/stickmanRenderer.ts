@@ -5,7 +5,7 @@ export type MouthMode = 'smile' | 'open' | 'grit' | 'smirk';
 export type StickmanPose = 'idle' | 'dig' | 'walk' | 'panic' | 'point' | 'float' | 'sit';
 export type HairStyle = 'tuft' | 'cap' | 'helmet' | 'pilot' | 'none';
 export type StickmanProp = 'spoon' | 'flashlight' | 'cash' | 'wrench' | 'passport' | 'suitcase' | 'none';
-export type OutfitType = 'prisoner' | 'astronaut' | 'guard' | 'pilot' | 'traveler';
+export type OutfitType = 'prisoner' | 'astronaut' | 'guard' | 'pilot' | 'traveler' | 'dress';
 
 export interface StickmanDrawOptions {
   torsoColor: string;
@@ -267,6 +267,19 @@ function drawOutfitDetails(
     ctx.fillRect(cx - 54, hipY - 26, 108, 16);
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(cx - 10, hipY - 28, 20, 20);
+  } else if (outfit === 'dress') {
+    // Red A-line dress hem flare
+    ctx.fillStyle = '#DC2626';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(cx - 48, hipY - 30);
+    ctx.lineTo(cx + 48, hipY - 30);
+    ctx.lineTo(cx + 76, hipY + 95);
+    ctx.lineTo(cx - 76, hipY + 95);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   } else {
     ctx.strokeStyle = '#0F172A';
     ctx.lineWidth = 6;

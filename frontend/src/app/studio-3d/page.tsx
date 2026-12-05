@@ -365,7 +365,7 @@ export default function Studio3DPage() {
                 style={{ transform: `scale(${popScaleCss})` }}
               >
                 <span
-                  className="inline-block max-w-full break-words text-xl sm:text-2xl leading-tight font-black uppercase tracking-tight text-white"
+                  className="inline-block max-w-full break-words px-2 text-lg sm:text-xl leading-tight font-black uppercase tracking-tight text-white"
                   style={{
                     WebkitTextStroke: '2px #000000',
                     textShadow: '0 4px 14px rgba(0,0,0,0.9)',
