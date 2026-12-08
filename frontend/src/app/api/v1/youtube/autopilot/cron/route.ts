@@ -263,43 +263,55 @@ export async function GET(request: Request) {
     } catch {}
 
     // 2. Direct Next.js YouTube Upload (uses GOOGLE_REFRESH_TOKEN + channel deduplication)
-    const accessToken = await getAccessToken();
-    const recentOnChannel = await getRecentChannelVideos(accessToken);
+    let accessToken: string | null = null;
+    let recentOnChannel: Awaited<ReturnType<typeof getRecentChannelVideos>> = [];
+    let youtubeError: string | null = null;
+
+    try {
+      accessToken = await getAccessToken();
+      recentOnChannel = await getRecentChannelVideos(accessToken);
+    } catch (ytAuthErr: any) {
+      youtubeError = ytAuthErr?.message || 'YouTube OAuth token unavailable';
+    }
 
     let liveTrendTitle: string | null = null;
-    try {
-      const trendRes = await fetch(
-        'https://www.googleapis.com/youtube/v3/videos?part=snippet&chart=mostPopular&regionCode=IN&videoCategoryId=20&maxResults=5',
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-          signal: AbortSignal.timeout(4000),
+    if (accessToken) {
+      try {
+        const trendRes = await fetch(
+          'https://www.googleapis.com/youtube/v3/videos?part=snippet&chart=mostPopular&regionCode=IN&videoCategoryId=20&maxResults=5',
+          {
+            headers: { Authorization: `Bearer ${accessToken}` },
+            signal: AbortSignal.timeout(4000),
+          }
+        );
+        if (trendRes.ok) {
+          const trendData = await trendRes.json();
+          const firstTrend = trendData?.items?.[dayIndex % Math.max(1, (trendData?.items || []).length)];
+          if (firstTrend?.snippet?.title) liveTrendTitle = firstTrend.snippet.title;
         }
-      );
-      if (trendRes.ok) {
-        const trendData = await trendRes.json();
-        const firstTrend = trendData?.items?.[dayIndex % Math.max(1, (trendData?.items || []).length)];
-        if (firstTrend?.snippet?.title) liveTrendTitle = firstTrend.snippet.title;
-      }
-    } catch {}
+      } catch {}
+    }
 
     const slotPools: Record<number, string[]> = {
       1: ['clip-inc-10-graphics', 'clip-inc-08-ai', 'clip-inc-07-shootout', 'clip-inc-11-stunt', 'clip-inc-02-chase', 'clip-inc-06-freakout', 'clip-tomorrow-carry-heist'],
       2: ['clip-speed-robotdog', 'clip-speed-08-deskslam', 'clip-speed-07-shock', 'clip-speed-05-jumpscare', 'clip-tomorrow-speed-ronaldo', 'clip-speed-01-crash'],
-      3: ['clip-tomorrow-trend-yacht', 'clip-trend-01-mrbeast', 'clip-trend-mrbeast-squid'],
+      3: ['stickman-cliff-story', 'clip-tomorrow-trend-yacht', 'clip-trend-01-mrbeast', 'clip-trend-mrbeast-squid'],
     };
 
     const pool = slotPools[slotNumber] || slotPools[1];
     const rotatedPool = [...pool.slice(dayIndex % pool.length), ...pool.slice(0, dayIndex % pool.length)];
 
     let clip = INITIAL_CLIPS.find((c) => c.id === rotatedPool[0]) || INITIAL_CLIPS[0];
-    let foundFresh = false;
-    for (const candidateId of rotatedPool) {
-      const candidate = INITIAL_CLIPS.find((c) => c.id === candidateId);
-      if (!candidate) continue;
-      if (!findMatchingChannelVideo(recentOnChannel, candidate.title)) {
-        clip = candidate;
-        foundFresh = true;
-        break;
+    let foundFresh = !accessToken;
+    if (accessToken) {
+      for (const candidateId of rotatedPool) {
+        const candidate = INITIAL_CLIPS.find((c) => c.id === candidateId);
+        if (!candidate) continue;
+        if (!findMatchingChannelVideo(recentOnChannel, candidate.title)) {
+          clip = candidate;
+          foundFresh = true;
+          break;
+        }
       }
     }
 
@@ -332,39 +344,52 @@ export async function GET(request: Request) {
       .filter(Boolean)
       .join('\n');
 
-    const videoId = await uploadShortDirect(
-      accessToken,
-      mp4Path,
-      clip.title,
-      seoDescription,
-      viralHashtags.map((t) => t.replace(/^#/, ''))
-    );
-
-    uploadedToday.add(dedupeKey);
-    const youtubeUrl = `https://youtube.com/shorts/${videoId}`;
+    let videoId: string | null = null;
+    let youtubeUrl: string | null = null;
+    if (accessToken) {
+      try {
+        videoId = await uploadShortDirect(
+          accessToken,
+          mp4Path,
+          clip.title,
+          seoDescription,
+          viralHashtags.map((t) => t.replace(/^#/, ''))
+        );
+        youtubeUrl = `https://youtube.com/shorts/${videoId}`;
+      } catch (ytUploadErr: any) {
+        youtubeError = ytUploadErr?.message || 'YouTube upload failed';
+      }
+    }
 
     // Cross-post the exact same clip simultaneously to @stickmantaleshq on Instagram Reels
     const fileName = path.basename(mp4Path);
     const publicHost = (process.env.NEXT_PUBLIC_SITE_URL || 'https://clipforge-frontend-04i1.onrender.com').replace(/\/$/, '');
     const igResult = await crossPostInstagramReel(`${publicHost}/clips/${fileName}`, seoDescription);
 
-    await notifyTelegram({
-      title: clip.title,
-      clipId: clip.id,
-      youtubeUrl,
-      statusLabel: igResult.published
-        ? `Slot #${slotNumber} Published (YT + IG)`
-        : `Slot #${slotNumber} Published (YT)`,
-    });
+    if (youtubeUrl || igResult.published) {
+      uploadedToday.add(dedupeKey);
+      await notifyTelegram({
+        title: clip.title,
+        clipId: clip.id,
+        youtubeUrl: youtubeUrl || `${publicHost}/clips/${fileName}`,
+        statusLabel:
+          youtubeUrl && igResult.published
+            ? `Slot #${slotNumber} Published (YT + IG)`
+            : youtubeUrl
+            ? `Slot #${slotNumber} Published (YT)`
+            : `Slot #${slotNumber} Published (IG)`,
+      });
+    }
 
     return NextResponse.json({
-      success: true,
+      success: Boolean(youtubeUrl || igResult.published),
       slot: slotNumber,
       date_ist: todayKey,
       clip_id: clip.id,
       title: clip.title,
       youtube_video_id: videoId,
       youtube_url: youtubeUrl,
+      youtube_error: youtubeError,
       instagram_published: igResult.published,
       instagram_media_id: igResult.mediaId || null,
       instagram_note: igResult.reason || null,

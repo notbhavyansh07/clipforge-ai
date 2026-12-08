@@ -2079,6 +2079,42 @@ export const INITIAL_CLIPS: Clip[] = [
     "framing_mode": "fill_player_track",
     "swear_masked": true,
     "caption_position": "lower_third"
+  },
+  {
+    "id": "stickman-cliff-story",
+    "video_id": "vid-local-clips-ingest",
+    "title": "The Hidden Pain Nobody Sees 😢🐍 #StickmanTales",
+    "hook_text": "NEITHER KNEW THE HIDDEN PAIN THE OTHER WAS FIGHTING!",
+    "description": "2.5D Stickman Studio Short with synced human narration and gold karaoke captions. #Shorts #StickmanTales #PlotTwist",
+    "start_time": 0,
+    "end_time": 21,
+    "duration": 21,
+    "virality_score": 99.6,
+    "score_breakdown": {
+      "hook": 99,
+      "emotion": 100,
+      "pacing": 99,
+      "story": 100,
+      "trend": 99
+    },
+    "virality_reason": "7-shot emotional cliff-boulder-snake twist story with human narration.",
+    "status": "rendered",
+    "output_path": "clips/stickman_cliff_story.mp4",
+    "thumbnail_path": "/clips/clip-local-01_thumb.jpg",
+    "tags": ["#Shorts", "#StickmanTales", "#2DAnimation", "#PlotTwist", "#Reels"],
+    "views_count": 0,
+    "retention_rate": 98.4,
+    "created_at": "2026-12-08T06:00:00Z",
+    "updated_at": "2026-12-08T06:00:00Z",
+    "location": "2.5D Stickman Studio",
+    "incident_type": "Emotional Twist Story",
+    "stream_time_formatted": "00:00:00",
+    "chat_burst_score": 9.9,
+    "peak_chatters": 5200,
+    "reaction_emojis": ["😢", "🐍", "🔥"],
+    "framing_mode": "fill_player_track",
+    "swear_masked": true,
+    "caption_position": "lower_third"
   }
 ];
 

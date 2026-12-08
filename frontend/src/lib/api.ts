@@ -267,7 +267,7 @@ export const api = {
     saveStoredVideos([newVideo, ...getStoredVideos()]);
 
     // Pre-seed 3 diverse clips immediately so editor is never empty
-    await this.generateDiverseClips(newVideo, 3, []);
+    await this.generateDiverseClips(newVideo, 6, []);
     return newVideo;
   },
 
@@ -315,7 +315,7 @@ export const api = {
       created_at: new Date().toISOString(),
     };
     saveStoredVideos([newVideo, ...getStoredVideos()]);
-    await this.generateDiverseClips(newVideo, 3, []);
+    await this.generateDiverseClips(newVideo, 6, []);
     return newVideo;
   },
 
@@ -425,6 +425,8 @@ export const api = {
         { id_suffix: 'gta2', title: '💥 ZERO BRAKES OVER THE LOS SANTOS SKYLINE', hook: 'WAIT FOR THE MID-AIR FLIP AT THE END! 😱', file: 'clip-local-02', start: 40, loc: 'Downtown Los Santos Ramp' },
         { id_suffix: 'gta3', title: '🎯 THEY THOUGHT HE WAS TRAPPED IN THE ALLEY', hook: 'CORNERED BY SWAT — WATCH THIS EXIT! 🔥', file: 'clip-local-03', start: 65, loc: 'Textile City Alleyway' },
         { id_suffix: 'gta4', title: '🏔️ ONE SLIP ON THIS RIDGE = INSTANT WIPEOUT', hook: '1,000FT DROP WITH ZERO MARGIN FOR ERROR! 😱', file: 'clip-local-04', start: 90, loc: 'Mount Chiliad Ridge' },
+        { id_suffix: 'gta5', title: '💎 $100M HARBOR GETAWAY IN THE DARK', hook: 'CHOPPER SPOTLIGHTS LOCKED ON — FULL SEND! 🚁', file: 'clip-local-05', start: 105, loc: 'Los Santos Harbor' },
+        { id_suffix: 'gta6', title: '🌵 THE LAST-SECOND PLOT TWIST IN SANDY SHORES', hook: 'NOBODY SAW THIS ENDING COMING! 💀🔥', file: 'clip-local-06', start: 120, loc: 'Sandy Shores Airfield' },
       ],
       speed: [
         { id_suffix: 'robotdog', title: '🐕‍🦺 ROBOT DOG FLAMETHROWER BLAST!', hook: 'BARKING FOR HIS LIFE! 💀🔥', file: 'clip-speed-robotdog', start: 5, loc: "Speed's Backyard Studio" },
