@@ -39,6 +39,7 @@ import {
 import { api } from '@/lib/api';
 import { Video, Clip, RenderOptions } from '@/lib/types';
 import PublishModal from '@/components/PublishModal';
+import InstagramManualPrepButton from '@/components/InstagramManualPrepButton';
 import ClipGeneratorModal from '@/components/ClipGeneratorModal';
 import AIModelHarnessModal from '@/components/AIModelHarnessModal';
 import ClipCard from '@/components/ClipCard';
@@ -432,11 +433,14 @@ export default function ClipEditorPage() {
   // Calculate clean video URL
   const getVideoUrl = (clip: Clip | null) => {
     if (!clip) return '';
-    if (clip.output_path) {
-      const clean = clip.output_path.replace(/^\/+/, '');
-      return `/${clean}`;
-    }
-    return `/api/v1/clips/${clip.id}/stream`;
+    const streamUrl = `/api/v1/clips/${encodeURIComponent(clip.id)}/stream`;
+    const publicUrl = clip.public_url || '';
+    if (/^https?:\/\//i.test(publicUrl)) return publicUrl;
+    if (publicUrl.startsWith('/api/v1/clips/')) return publicUrl;
+    const outputPath = clip.output_path || '';
+    if (/^https?:\/\//i.test(outputPath)) return outputPath;
+    if (outputPath.startsWith('/api/v1/clips/')) return outputPath;
+    return streamUrl;
   };
 
   const getPosterUrl = (clip: Clip | null) => {
@@ -498,7 +502,7 @@ export default function ClipEditorPage() {
               className="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-red-600 via-pink-600 to-purple-600 hover:opacity-95 text-white transition flex items-center gap-2 shadow-md shadow-pink-600/30"
             >
               <Share2 className="w-4 h-4" />
-              <span>Publish (YouTube &amp; Instagram)</span>
+                <span>Publish to YouTube</span>
             </button>
           )}
         </div>
@@ -826,13 +830,19 @@ export default function ClipEditorPage() {
                 <span>Download Master MP4 (4K 60FPS)</span>
               </a>
 
+              <InstagramManualPrepButton
+                clip={selectedClip}
+                creatorName={video?.creator_name}
+                className="w-full py-3 px-4 rounded-xl text-xs font-bold bg-gradient-to-r from-pink-600/80 to-purple-600/80 hover:from-pink-500 hover:to-purple-500 text-white border border-pink-700/60 transition-all flex items-center justify-center gap-2 shadow-lg"
+              />
+
               <button
                 type="button"
                 onClick={() => setIsPublishOpen(true)}
                 className="w-full py-3 px-4 rounded-xl text-xs font-bold bg-gradient-to-r from-red-600 via-pink-600 to-purple-600 hover:opacity-95 text-white transition-all flex items-center justify-center gap-2 shadow-md shadow-pink-600/30"
               >
                 <Share2 className="w-4 h-4" />
-                <span>Publish to YouTube Shorts &amp; Instagram Reels</span>
+                <span>Publish to YouTube Shorts</span>
               </button>
 
               {/* Optional: Collapsible DaVinci Resolve Timeline Export */}

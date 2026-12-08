@@ -22,7 +22,7 @@ class Channel(Base):
     __tablename__ = "channels"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    platform = Column(String(50), default="youtube")  # youtube, instagram, tiktok
+    platform = Column(String(50), default="youtube")
     channel_title = Column(String(255), nullable=True)
     channel_id = Column(String(255), nullable=True)
     niche = Column(String(100), nullable=True)  # e.g., "gaming", "tech", "entertainment"
@@ -31,8 +31,7 @@ class Channel(Base):
     token_expiry = Column(DateTime, nullable=True)
     is_active = Column(Boolean, default=True)
     daily_slots_json = Column(JSON, nullable=True)  # {"1": "13:30", "2": "18:00", "3": "21:30"}
-    instagram_account_id = Column(String(128), nullable=True)  # IG Business Account ID
-    
+
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -54,4 +53,3 @@ class Channel(Base):
             self.refresh_token_enc = _encrypt_token(value, key)
         else:
             self.refresh_token_enc = None
-

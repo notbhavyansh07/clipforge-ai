@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.config import settings
 from backend.app.models.pipeline import TrendSource, TrackedChannel
 from backend.app.services.dedup_store import DedupStore
+from backend.app.services.google_auth import youtube_access_token, youtube_api_key
 
 REGIONS = ["IN", "US", "GB"]
 CATEGORIES = ["20", "24", "28"]  # Gaming, Entertainment, Science/Tech
@@ -185,7 +186,10 @@ class TrendDiscoveryService:
             tracked = db.query(TrackedChannel).filter(TrackedChannel.active == True).all()
             now = datetime.now(timezone.utc)
             for ch in tracked:
-                last_polled = ch.last_polled or (now - timedelta(minutes=RSS_POLL_INTERVAL_MINUTES) + timedelta(minutes=1))
+                last_polled = ch.last_polled
+                if last_polled and last_polled.tzinfo is None:
+                    last_polled = last_polled.replace(tzinfo=timezone.utc)
+                last_polled = last_polled or (now - timedelta(minutes=RSS_POLL_INTERVAL_MINUTES) + timedelta(minutes=1))
                 if (now - last_polled).total_seconds() < (RSS_POLL_INTERVAL_MINUTES * 60):
                     continue  # respect the 15-min polling interval per channel
                 try:
@@ -194,13 +198,13 @@ class TrendDiscoveryService:
                     if res.status_code == 200:
                         import xml.etree.ElementTree as ET
                         root = ET.fromstring(res.text)
-                        # RSS items are in channel/item or just item
-                        items = root.findall(".//item") if root is not None else []
-                        for item in items:
-                            title = (item.findtext("title") or "").strip()
-                            link = (item.findtext("link") or "").strip()
-                            published_raw = item.findtext("published")
-                            video_id = link.split("v=")[-1].split("&")[0] if "v=" in link else None
+                        atom_ns = {"atom": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
+                        entries = root.findall("atom:entry", atom_ns) if root is not None else []
+                        for item in entries:
+                            title = (item.findtext("atom:title", default="", namespaces=atom_ns) or "").strip()
+                            video_id = item.findtext("yt:videoId", default="", namespaces=atom_ns)
+                            published_raw = item.findtext("atom:published", default="", namespaces=atom_ns)
+                            link = f"https://www.youtube.com/watch?v={video_id}" if video_id else ""
                             if not video_id:
                                 continue
                             # Skip if already in trend_sources (dedup)
@@ -209,12 +213,17 @@ class TrendDiscoveryService:
                                 continue
                             # Check min_view_threshold if available
                             threshold = ch.min_view_threshold or 0
-                            # Fetch statistics via YouTube API to check view potential
-                            # (RSS doesn't include views; we queue for processing regardless)
+                            stats = cls._get("videos", {"part": "statistics", "id": video_id})
+                            stats_items = stats.get("items") or []
+                            views = int((stats_items[0].get("statistics") or {}).get("viewCount") or 0) if stats_items else 0
+                            if views < threshold:
+                                continue
                             published_at_dt = None
                             if published_raw:
                                 try:
                                     published_at_dt = datetime.fromisoformat(published_raw.replace("Z", "+00:00"))
+                                    if published_at_dt.tzinfo is not None:
+                                        published_at_dt = published_at_dt.astimezone(timezone.utc).replace(tzinfo=None)
                                 except Exception:
                                     published_at_dt = None
                             # Queue the video for clipping
@@ -223,12 +232,12 @@ class TrendDiscoveryService:
                                     youtube_id=video_id,
                                     url=link,
                                     title=title or f"New video from {ch.handle}",
-                                    channel_title=ch.handle.replace("@", "") or ch.nice or "Creator",
+                                    channel_title=ch.handle.replace("@", "") or ch.niche or "Creator",
                                     thumbnail="",  # RSS doesn't provide thumbnail easily
                                     region="US",
                                     category_id="20",  # default gaming
-                                    views=0,
-                    likes=0,
+                                    views=views,
+                                    likes=0,
                                     comments=0,
                                     duration_seconds=0,
                                     published_at=published_at_dt,
@@ -236,13 +245,13 @@ class TrendDiscoveryService:
                                     engagement_ratio=0.0,
                                     comment_burst=0.0,
                                     virality_score=0.0,
-                                    status="queued",
+                                    status="awaiting_permission",
                                     is_short=False,
+                                    rights_confirmed=False,
                                 )
                             )
-                            print(f"[TrendDiscovery] Queued new video from tracked channel {ch.handle}: {title[:60]}")
-                            # Update last_polled
-                            ch.last_polled = now
+                            print(f"[TrendDiscovery] Added candidate from tracked channel {ch.handle}: {title[:60]}")
+                        ch.last_polled = now.replace(tzinfo=None)
                     db.commit()
                 except Exception as e:
                     print(f"[TrendDiscovery] RSS poll error for {ch.handle}: {e}")
@@ -259,9 +268,13 @@ class TrendDiscoveryService:
         inserted = 0
         skipped_shorts = 0
         skipped_dupes = 0
+        skipped_duration = 0
         for video in ranked:
             if video.get("is_short"):
                 skipped_shorts += 1
+                continue
+            if not 180 <= float(video.get("duration_seconds") or 0) <= 2700:
+                skipped_duration += 1
                 continue
             if DedupStore.is_duplicate(db, source_youtube_id=video["youtube_id"], title=video["title"]):
                 skipped_dupes += 1
@@ -294,8 +307,9 @@ class TrendDiscoveryService:
                     engagement_ratio=video["engagement_ratio"],
                     comment_burst=video["comment_burst"],
                     virality_score=video["virality_score"],
-                    status="queued",
+                    status="awaiting_permission",
                     is_short=False,
+                    rights_confirmed=False,
                 )
             )
             inserted += 1
@@ -316,6 +330,7 @@ class TrendDiscoveryService:
             "source": "youtube_data_api + RSS" if ranked else "empty",
             "inserted": inserted,
             "skipped_shorts": skipped_shorts,
+            "skipped_duration": skipped_duration,
             "skipped_dupes": skipped_dupes,
             "queue_count": queue_count,
             "count": len(sources),
@@ -343,13 +358,18 @@ class TrendDiscoveryService:
             "virality_score": row.virality_score,
             "status": row.status,
             "duration_seconds": row.duration_seconds,
+            "rights_confirmed": bool(row.rights_confirmed),
         }
 
     @staticmethod
     def next_queued(db: Session, limit: int = 4) -> List[TrendSource]:
         return (
             db.query(TrendSource)
-            .filter(TrendSource.status == "queued", TrendSource.is_short.is_(False))
+            .filter(
+                TrendSource.status == "queued",
+                TrendSource.is_short.is_(False),
+                TrendSource.rights_confirmed.is_(True),
+            )
             .order_by(TrendSource.virality_score.desc())
             .limit(limit)
             .all()

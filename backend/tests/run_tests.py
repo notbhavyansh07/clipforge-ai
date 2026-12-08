@@ -83,7 +83,27 @@ def run_all_tests():
         assert "Permission Denied" in str(e)
     print("[PASS] Content ownership & permission enforcement check")
 
-    # 8. FilmCraft Filtergraph (storytold/filmcraft)
+    # 8. Media constraints and distinct segment spacing
+    from backend.app.services.clip_pipeline import ClipPipelineService
+    from backend.app.services.segment_selector import SegmentSelectorService
+    ClipPipelineService.validate_video_media(600, 1920, 1080)
+    try:
+        ClipPipelineService.validate_video_media(120, 1920, 1080)
+        assert False, "Short VOD should fail duration validation"
+    except ValueError:
+        pass
+    try:
+        ClipPipelineService.validate_video_media(600, 1280, 720)
+        assert False, "720p VOD should fail resolution validation"
+    except ValueError:
+        pass
+    windows = SegmentSelectorService.select_segments(duration=180, audio_peaks=[30, 60, 90, 120], max_segments=4)
+    assert len(windows) >= 3
+    windows_by_start = sorted(windows, key=lambda item: item["start_time"])
+    assert all(a["end_time"] + 20 <= b["start_time"] for a, b in zip(windows_by_start, windows_by_start[1:]))
+    print("[PASS] Duration/resolution gates and 20-second segment separation")
+
+    # 9. FilmCraft Filtergraph (storytold/filmcraft)
     from backend.app.services.filmcraft_engine import FilmcraftEngineService
     fg, out = FilmcraftEngineService.build_cinematic_filter_complex(
         crop_w=608,
@@ -100,7 +120,7 @@ def run_all_tests():
     assert "drawbox=" in fg
     print("[PASS] FilmCraft Cinematic multi-track filtergraph engine")
 
-    # 9. HyperFrames Declarative Manifest (heygen-com/hyperframes)
+    # 10. HyperFrames Declarative Manifest (heygen-com/hyperframes)
     from backend.app.services.hyperframes_engine import HyperframesEngineService
     manifest = HyperframesEngineService.generate_hyperframes_manifest(
         clip_id="test_clip_1",
@@ -117,8 +137,7 @@ def run_all_tests():
     assert stickers["elements"][0]["emoji"] == "🤯"
     print("[PASS] HyperFrames declarative motion graphics & kinetic reactions engine")
 
-    print("\nALL 9 TESTS PASSED SUCCESSFULLY! (Phase 3 implementation)")
+    print("\nALL 10 TESTS PASSED SUCCESSFULLY! (ClipForge pipeline checks)")
 
 if __name__ == "__main__":
     run_all_tests()
-

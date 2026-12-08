@@ -34,12 +34,19 @@ def extract_youtube_id(url: str) -> Optional[str]:
 
 
 class ClipPipelineService:
+    @staticmethod
+    def validate_video_media(duration: float, width: int, height: int, is_live: bool = False) -> None:
+        if not is_live and not 180 <= float(duration or 0) <= 2700:
+            raise ValueError(f"Source duration {float(duration or 0):.0f}s is outside the allowed 3–45 minute range.")
+        if min(int(width or 0), int(height or 0)) < 1080:
+            raise ValueError(f"Source resolution {int(width or 0)}x{int(height or 0)} is below the required 1080p minimum.")
+
     @classmethod
     def ingest_and_clip_url(
         cls,
         db: Session,
         url: str,
-        has_permission: bool = True,
+        has_permission: bool = False,
         creator_name: Optional[str] = None,
         creator_url: Optional[str] = None,
         max_clips: int = 5,
@@ -78,7 +85,23 @@ class ClipPipelineService:
             db.commit()
 
         download_dir = os.path.join(settings.UPLOAD_DIR, video.id)
-        info = IngestService.download_stream_or_url(url, download_dir)
+        try:
+            info = IngestService.download_stream_or_url(url, download_dir)
+            if not info.get("has_audio"):
+                raise ValueError("The downloaded source has no readable audio track; voice and sound cannot be included in the rendered clip.")
+            duration = float(info.get("duration") or 0)
+            width = int(info.get("width") or 0)
+            height = int(info.get("height") or 0)
+            cls.validate_video_media(duration, width, height, bool(info.get("is_live")))
+        except Exception as exc:
+            video.status = "failed"
+            video.error_message = str(exc)
+            db.commit()
+            if trend_source:
+                trend_source.status = "failed"
+                trend_source.error_message = str(exc)
+                db.commit()
+            raise
         video.file_path = info["file_path"]
         video.title = info.get("title") or video.title
         video.duration = info.get("duration") or 0
@@ -101,6 +124,13 @@ class ClipPipelineService:
         if not video.file_path or not os.path.exists(video.file_path):
             video.status = "failed"
             video.error_message = "Source file missing after download"
+            db.commit()
+            return []
+        try:
+            cls.validate_video_media(video.duration, video.width, video.height, bool(video.is_live))
+        except ValueError as exc:
+            video.status = "failed"
+            video.error_message = str(exc)
             db.commit()
             return []
 

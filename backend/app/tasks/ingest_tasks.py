@@ -41,13 +41,19 @@ def process_video_ingest(video_id: str):
                 video.height = media_info["height"]
                 video.fps = media_info["fps"]
 
+        # Reject invalid sources before scheduling expensive transcription/render work.
+        from backend.app.services.clip_pipeline import ClipPipelineService
+        ClipPipelineService.validate_video_media(
+            video.duration,
+            video.width,
+            video.height,
+            bool(video.is_live),
+        )
         db.commit()
 
-        # Trigger analysis + auto-render Shorts pipeline
+        # One pipeline task owns analysis and rendering to avoid duplicate concurrent work.
         from backend.app.tasks.clip_pipeline_tasks import render_ingested_video
-        from backend.app.tasks.analysis_tasks import process_video_analysis
         render_ingested_video.delay(video_id)
-        process_video_analysis.delay(video_id)
         return {"status": "ingest_complete", "video_id": video_id}
 
     except Exception as e:
@@ -57,4 +63,3 @@ def process_video_ingest(video_id: str):
         return {"error": str(e)}
     finally:
         db.close()
-

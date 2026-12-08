@@ -5,6 +5,7 @@ MAX_SHORT_SECONDS = 59.0
 MIN_SEGMENT = 15.0
 IDEAL_MIN = 18.0
 IDEAL_MAX = 45.0
+MIN_SPACING = 20.0
 
 
 class SegmentSelectorService:
@@ -56,7 +57,7 @@ class SegmentSelectorService:
             while cursor + MIN_SEGMENT <= total and len(selected) < max_segments:
                 end = min(total, cursor + min(IDEAL_MAX, 32.0), cursor + MAX_SHORT_SECONDS - 0.15)
                 selected.append({"start_time": round(cursor, 2), "end_time": round(end, 2), "seed": cursor})
-                cursor = end + 2.5
+                cursor = end + MIN_SPACING
 
         scored = []
         for idx, window in enumerate(selected[:max_segments]):
@@ -86,7 +87,7 @@ class SegmentSelectorService:
         return timestamp
 
     @staticmethod
-    def _overlaps(a: Dict[str, Any], b: Dict[str, Any], pad: float = 1.5) -> bool:
+    def _overlaps(a: Dict[str, Any], b: Dict[str, Any], pad: float = MIN_SPACING) -> bool:
         return not (a["end_time"] + pad <= b["start_time"] or b["end_time"] + pad <= a["start_time"])
 
     @staticmethod

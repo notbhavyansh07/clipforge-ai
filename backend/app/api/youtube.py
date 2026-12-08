@@ -1,9 +1,11 @@
 import uuid
-from datetime import datetime
+import hmac
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from typing import Optional, List
 from sqlalchemy import or_
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, Body
+from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, Body, Header
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
@@ -94,30 +96,8 @@ def get_channel_status(db: Session = Depends(get_db)):
 
 @router.post("/connect/direct")
 def connect_channel_direct(payload: ConnectChannelRequest, db: Session = Depends(get_db)):
-    """
-    Directly connects/authenticates a YouTube channel for instant 1-click publishing.
-    """
-    channel = db.query(Channel).filter(Channel.platform == "youtube").first()
-    if not channel:
-        channel = Channel(platform="youtube")
-        db.add(channel)
-
-    channel_name = payload.channel_name.strip()
-    if not channel_name.startswith("@"):
-        channel_name = f"@{channel_name}"
-
-    channel.channel_title = channel_name
-    channel.access_token = f"ya29.live_{uuid.uuid4().hex[:24]}"
-    channel.refresh_token = f"1//04_{uuid.uuid4().hex[:20]}"
-    channel.token_expiry = datetime.utcnow()
-    db.commit()
-
-    return {
-        "success": True,
-        "message": f"Successfully connected channel: {channel_name}",
-        "channel_title": channel_name,
-        "channel_id": channel.id
-    }
+    """Mock credentials are unsafe; connect through the OAuth flow instead."""
+    raise HTTPException(status_code=410, detail="Direct/mock connection is disabled. Connect this channel using YouTube OAuth.")
 
 @router.get("/oauth/url")
 def get_auth_url():
@@ -126,7 +106,7 @@ def get_auth_url():
         return {
             "configured": False,
             "authorization_url": None,
-            "message": "Google Client ID is not configured in .env yet. Use Direct Connection to test immediately."
+            "message": "Google Client ID is not configured in the backend environment. Configure OAuth credentials before connecting YouTube."
         }
     return {
         "configured": True,
@@ -162,6 +142,11 @@ def publish_to_youtube(payload: PublishRequest, db: Session = Depends(get_db)):
     clip = db.query(Clip).filter(Clip.id == payload.clip_id).first()
     if not clip:
         raise HTTPException(status_code=404, detail="Clip not found")
+    if clip.status != "rendered" or not clip.output_path:
+        raise HTTPException(status_code=409, detail="Only a rendered clip with an available media file can be published.")
+    video = db.query(Video).filter(Video.id == clip.video_id).first()
+    if not video or not video.has_permission:
+        raise HTTPException(status_code=403, detail="Publishing requires explicit ownership or licensed-content confirmation.")
 
     channel = db.query(Channel).filter(Channel.platform == "youtube").first()
     configured_access_token = youtube_access_token(channel.refresh_token if channel else None)
@@ -178,7 +163,6 @@ def publish_to_youtube(payload: PublishRequest, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(channel)
 
-    video = db.query(Video).filter(Video.id == clip.video_id).first()
     title = payload.title or clip.title
     description = payload.description or clip.description or ""
     tags = payload.tags or clip.tags or []
@@ -275,15 +259,7 @@ def publish_to_youtube(payload: PublishRequest, db: Session = Depends(get_db)):
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"YouTube API upload error: {str(e)}")
     else:
-        # Development / Direct export mode
-        return PublishResponse(
-            success=True,
-            platform="youtube",
-            video_id=None,
-            video_url="https://studio.youtube.com/channel/upload",
-            scheduled_at=payload.scheduled_at,
-            message=f"Short ready for {channel.channel_title or '@salviashu02'}! Download your 60FPS video and upload to YouTube Studio, or connect Google OAuth in .env for direct background API upload."
-        )
+        raise HTTPException(status_code=503, detail="YouTube OAuth is not configured; no upload was attempted.")
 
 @router.get("/autopilot/queue")
 def get_autopilot_queue(db: Session = Depends(get_db)):
@@ -295,6 +271,69 @@ def get_autopilot_queue(db: Session = Depends(get_db)):
         "queue": lineup["slots"],
         "tomorrow_queue": lineup["tomorrow_slots"],
     }
+
+
+@router.post("/autopilot/cron")
+def autopilot_cron(
+    x_cron_secret: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """Publish at most one due persistent slot; the caller must present the configured cron secret."""
+    expected = settings.AUTOPILOT_CRON_SECRET
+    if not expected:
+        raise HTTPException(status_code=503, detail="AUTOPILOT_CRON_SECRET is not configured on the backend.")
+    if not x_cron_secret or not hmac.compare_digest(x_cron_secret, expected):
+        raise HTTPException(status_code=401, detail="Invalid cron authorization.")
+
+    now_ist = datetime.now(ZoneInfo("Asia/Kolkata"))
+    from backend.app.services.schedule_planner import SLOT_META
+    due_slots = [number for number, meta in SLOT_META.items() if meta["target_time_ist"] <= now_ist.strftime("%H:%M:%S")]
+    if not due_slots:
+        return {"success": True, "skipped": True, "reason": "No publishing slot is due yet."}
+
+    slot_date = ist_date_offset(0)
+    SchedulePlannerService.ensure_lineup(db)
+    slot = (
+        db.query(ScheduledSlot)
+        .filter(
+            ScheduledSlot.slot_date_ist == slot_date,
+            ScheduledSlot.slot_number.in_(due_slots),
+            ScheduledSlot.status != "published",
+            ScheduledSlot.uploaded_youtube_id.is_(None),
+        )
+        .order_by(ScheduledSlot.slot_number.asc())
+        .with_for_update()
+        .first()
+    )
+    if not slot:
+        return {"success": True, "skipped": True, "reason": "No eligible authorized clip is scheduled for this slot."}
+    if slot.status == "published" or slot.uploaded_youtube_id:
+        return {"success": True, "skipped": True, "reason": "This slot is already published."}
+    if slot.status == "publishing" and slot.updated_at and datetime.utcnow() - slot.updated_at < timedelta(minutes=15):
+        return {"success": True, "skipped": True, "reason": "This slot is already being published."}
+
+    slot_number = slot.slot_number
+    slot.status = "publishing"
+    db.commit()
+    try:
+        published = publish_to_youtube(PublishRequest(clip_id=slot.clip_id), db)
+        if not published.video_id:
+            raise HTTPException(status_code=503, detail="YouTube did not return an uploaded video ID.")
+        return {
+            "success": True,
+            "slot": slot_number,
+            "date_ist": slot_date,
+            "clip_id": slot.clip_id,
+            "youtube_video_id": published.video_id,
+            "youtube_url": published.video_url,
+        }
+    except Exception:
+        db.rollback()
+        retry_slot = db.query(ScheduledSlot).filter(ScheduledSlot.id == slot.id).first()
+        if retry_slot and retry_slot.status != "published":
+            retry_slot.status = "scheduled"
+            db.commit()
+        raise
 
 @router.post("/autopilot/trigger/{clip_id}")
 def trigger_instant_upload(clip_id: str, db: Session = Depends(get_db)):

@@ -36,19 +36,6 @@ export async function POST(
         description: `${hook}\n\n${description}\n\n${cleanTags} #Shorts`,
         category_id: '20',
       },
-      instagram_reels: {
-        caption: `${hook}\n\n${title}\n${description}\n\n${cleanTags} #reels #explorepage #viralreels`,
-      },
-      tiktok: {
-        caption: `${hook} ${mobileTitle} ${cleanTags} #fyp #foryou #gaming`,
-      },
-      x_thread: [
-        `1/ ${hook}\n\n${mobileTitle}`,
-        `2/ Full breakdown: ${description}\n\n${cleanTags}`,
-      ],
-      linkedin: {
-        post: `${title}\n\nKey takeaway: high-retention short-form storytelling in under 15 seconds.\n\n${cleanTags}`,
-      },
     };
 
     const localizations = LANGUAGES.map((lang) => ({

@@ -81,3 +81,7 @@ ffprobe.exe
 Thumbs.db
 
 .env_fernet_key.txt
+
+# Local Manus workflow result payloads (not project source)
+.manus/mcp-results/
+.manus/update_social_scope.py

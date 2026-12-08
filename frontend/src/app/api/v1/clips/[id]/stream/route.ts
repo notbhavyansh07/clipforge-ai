@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { backendBaseUrl } from '@/lib/pipelineStore';
 
 export async function GET(
   request: NextRequest,
@@ -8,7 +9,26 @@ export async function GET(
 ) {
   const { id } = params;
 
-  // Search candidate paths
+  const range = request.headers.get('range');
+  try {
+    const upstream = await fetch(`${backendBaseUrl()}/api/v1/clips/${encodeURIComponent(id)}/stream`, {
+      headers: range ? { Range: range } : undefined,
+      cache: 'no-store',
+    });
+    if (upstream.ok || upstream.status === 206) {
+      const headers = new Headers();
+      for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control']) {
+        const value = upstream.headers.get(name);
+        if (value) headers.set(name, value);
+      }
+      headers.set('Content-Type', headers.get('Content-Type') || 'video/mp4');
+      headers.set('Accept-Ranges', headers.get('Accept-Ranges') || 'bytes');
+      return new NextResponse(upstream.body, { status: upstream.status, headers });
+    }
+  } catch {
+    // Try an exact-ID local file below when the backend is unavailable.
+  }
+
   const possiblePaths = [
     path.join(process.cwd(), 'public', 'clips', `${id}.mp4`),
     path.join(process.cwd(), 'frontend', 'public', 'clips', `${id}.mp4`),
@@ -16,30 +36,7 @@ export async function GET(
     path.join(process.cwd(), '..', 'clips', `${id}.mp4`),
     path.join(process.cwd(), '..', 'frontend', 'public', 'clips', `${id}.mp4`),
   ];
-
-  let filePath = '';
-  for (const p of possiblePaths) {
-    if (fs.existsSync(p)) {
-      filePath = p;
-      break;
-    }
-  }
-
-  // Fallback: check if id has speed or carry prefix
-  if (!filePath) {
-    const defaultClips = [
-      path.join(process.cwd(), 'frontend', 'public', 'clips', 'clip-speed-01-crash.mp4'),
-      path.join(process.cwd(), 'frontend', 'public', 'clips', 'clip-inc-04-crash.mp4'),
-      path.join(process.cwd(), 'clips', 'clip-speed-01-crash.mp4'),
-      path.join(process.cwd(), 'clips', 'clip-inc-04-crash.mp4'),
-    ];
-    for (const def of defaultClips) {
-      if (fs.existsSync(def)) {
-        filePath = def;
-        break;
-      }
-    }
-  }
+  const filePath = possiblePaths.find((candidate) => fs.existsSync(candidate)) || '';
 
   if (!filePath || !fs.existsSync(filePath)) {
     return new NextResponse('Video clip not found', { status: 404 });
@@ -47,7 +44,6 @@ export async function GET(
 
   const stat = fs.statSync(filePath);
   const fileSize = stat.size;
-  const range = request.headers.get('range');
 
   if (range) {
     const parts = range.replace(/bytes=/, '').split('-');

@@ -1,6 +1,7 @@
 import os
-import shutil
+import uuid
 from typing import List
+from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session
 
@@ -17,7 +18,19 @@ router = APIRouter(prefix="/videos", tags=["Videos"])
 @router.post("/ingest/url", response_model=VideoBase)
 def ingest_url(payload: VideoCreateURL, db: Session = Depends(get_db)):
     # 1. Require strict confirmation of permission/ownership
-    IngestService.validate_permission(payload.has_permission)
+    try:
+        IngestService.validate_permission(payload.has_permission)
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+
+    try:
+        parsed_url = urlsplit(payload.url)
+        port = parsed_url.port
+    except ValueError:
+        raise HTTPException(status_code=400, detail="The supplied source URL is invalid.")
+    allowed_hosts = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtu.be", "twitch.tv", "www.twitch.tv", "m.twitch.tv", "clips.twitch.tv"}
+    if parsed_url.scheme != "https" or parsed_url.hostname not in allowed_hosts or port not in (None, 443) or parsed_url.username or parsed_url.password:
+        raise HTTPException(status_code=400, detail="Only HTTPS YouTube and Twitch URLs are supported.")
 
     # 2. Determine source type
     lower_url = payload.url.lower()
@@ -56,20 +69,32 @@ def ingest_upload(
     creator_url: str = Form(None),
     db: Session = Depends(get_db)
 ):
-    IngestService.validate_permission(has_permission)
+    try:
+        IngestService.validate_permission(has_permission)
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
 
-    # Save uploaded file
+    original_name = os.path.basename(file.filename or "")
+    allowed_extensions = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
+    if not original_name or os.path.splitext(original_name)[1].lower() not in allowed_extensions:
+        raise HTTPException(status_code=415, detail="Upload a supported video file (MP4, MOV, MKV, WebM, AVI, or M4V).")
+
+    # Save with a unique, sanitized server-side name; never trust the client's path.
     target_dir = os.path.join(settings.UPLOAD_DIR, "raw")
     os.makedirs(target_dir, exist_ok=True)
-    dest_path = os.path.join(target_dir, file.filename)
-    
-    with open(dest_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    safe_name = f"{uuid.uuid4().hex}_{original_name}"
+    dest_path = IngestService.save_upload(file.file, safe_name, target_dir)
+    if not os.path.getsize(dest_path):
+        os.remove(dest_path)
+        raise HTTPException(status_code=400, detail="Uploaded video file is empty.")
 
     media_info = IngestService.get_media_info(dest_path)
+    if not media_info.get("has_audio"):
+        os.remove(dest_path)
+        raise HTTPException(status_code=422, detail="This video has no readable audio track. Upload a clip with its original voice/sound so ClipForge can preserve it.")
 
     video = Video(
-        title=os.path.splitext(file.filename)[0],
+        title=os.path.splitext(original_name)[0],
         source_type="upload",
         file_path=dest_path,
         duration=media_info["duration"],
@@ -128,4 +153,3 @@ def delete_video(video_id: str, db: Session = Depends(get_db)):
     db.delete(video)
     db.commit()
     return {"message": "Video deleted successfully"}
-

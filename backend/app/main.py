@@ -29,24 +29,16 @@ def _start_background_services() -> threading.Event:
 
     stop_event = threading.Event()
     try:
-        from backend.app.services.trend_discovery import TrendDiscoveryService
-        from backend.app.core.database import SessionLocal
-        from backend.app.tasks.clip_pipeline_tasks import process_trending_queue
+        from backend.app.tasks.clip_pipeline_tasks import discover_trending_sources
 
         def trend_loop() -> None:
             while not stop_event.is_set():
-                db = SessionLocal()
                 try:
-                    TrendDiscoveryService.discover(db, min_queue=20)
-                except Exception as loop_err:
-                    print(f"[Main] Trend discovery loop: {loop_err}")
-                finally:
-                    db.close()
-                try:
-                    process_trending_queue(2)
+                    discover_trending_sources.delay()
+                    print("[Main] Trend discovery dispatched to Celery.")
                 except Exception as worker_err:
-                    print(f"[Main] Trend clip worker: {worker_err}")
-                stop_event.wait(900)
+                    print(f"[Main] Trend discovery dispatch failed: {worker_err}")
+                stop_event.wait(14400)
 
         threading.Thread(target=trend_loop, daemon=True, name="clipforge-trend-worker").start()
         print("[Main] Viral discovery worker started.")

@@ -16,20 +16,21 @@ class IngestService:
 
     @staticmethod
     def get_media_info(file_path: str) -> Dict[str, Any]:
-        """Probe video dimensions, duration, and FPS using ffprobe or fallback."""
+        """Probe video dimensions, duration, FPS, and real audio-stream presence."""
         default_info = {
-            "duration": 60.0,
-            "width": 1920,
-            "height": 1080,
-            "fps": 30.0,
-            "audio_channels": 2
+            "duration": 0.0,
+            "width": 0,
+            "height": 0,
+            "fps": 0.0,
+            "audio_channels": 0,
+            "has_audio": False,
         }
         
         try:
             cmd = [
                 settings.FFPROBE_PATH,
                 "-v", "error",
-                "-show_entries", "format=duration:stream=width,height,r_frame_rate,channels",
+                "-show_entries", "format=duration:stream=codec_type,width,height,r_frame_rate,channels",
                 "-of", "json",
                 file_path
             ]
@@ -37,27 +38,31 @@ class IngestService:
             if result.returncode == 0:
                 data = json.loads(result.stdout)
                 fmt = data.get("format", {})
-                duration = float(fmt.get("duration", 60.0))
+                duration = float(fmt.get("duration", 0.0))
                 
-                width, height, fps = 1920, 1080, 30.0
+                width, height, fps, audio_channels = 0, 0, 0.0, 0
+                has_audio = False
                 for stream in data.get("streams", []):
-                    if "width" in stream and "height" in stream:
+                    if stream.get("codec_type") == "audio":
+                        has_audio = True
+                        audio_channels = max(audio_channels, int(stream.get("channels") or 0))
+                    if "width" in stream and "height" in stream and not width:
                         width = int(stream["width"])
                         height = int(stream["height"])
-                        r_fps = stream.get("r_frame_rate", "30/1")
+                        r_fps = stream.get("r_frame_rate", "0/1")
                         if "/" in r_fps:
                             num, den = r_fps.split("/")
-                            fps = float(num) / float(den) if float(den) != 0 else 30.0
+                            fps = float(num) / float(den) if float(den) != 0 else 0.0
                         else:
                             fps = float(r_fps)
-                        break
                         
                 return {
                     "duration": duration,
                     "width": width,
                     "height": height,
                     "fps": round(fps, 2),
-                    "audio_channels": 2
+                    "audio_channels": audio_channels,
+                    "has_audio": has_audio,
                 }
         except Exception as e:
             print(f"[IngestService] ffprobe check fallback: {e}")
@@ -120,18 +125,19 @@ class IngestService:
                 res = subprocess.run(capture_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
                 
                 media_info = cls.get_media_info(target_file) if (res.returncode == 0 and os.path.exists(target_file)) else {
-                    "duration": 45.0, "width": 1920, "height": 1080, "fps": 30.0
+                    "duration": 0.0, "width": 0, "height": 0, "fps": 0.0
                 }
                 
                 return {
                     "file_path": target_file,
                     "title": f"[LIVE] {title}",
-                    "duration": media_info.get("duration", 45.0),
+                    "duration": media_info.get("duration") or 0.0,
                     "creator_name": creator,
                     "creator_url": creator_url,
-                    "width": media_info.get("width", 1920),
-                    "height": media_info.get("height", 1080),
-                    "fps": media_info.get("fps", 30.0),
+                    "width": media_info.get("width") or 0,
+                    "height": media_info.get("height") or 0,
+                    "fps": media_info.get("fps") or 0.0,
+                    "has_audio": bool(media_info.get("has_audio")),
                     "is_live": True,
                 }
             else:
@@ -156,12 +162,13 @@ class IngestService:
                     return {
                         "file_path": target_file,
                         "title": title,
-                        "duration": media_info.get("duration", info.get("duration", 0.0)),
+                        "duration": media_info.get("duration") or info.get("duration") or 0.0,
                         "creator_name": creator,
                         "creator_url": creator_url,
-                        "width": media_info.get("width", 1920),
-                        "height": media_info.get("height", 1080),
-                        "fps": media_info.get("fps", 30.0),
+                        "width": media_info.get("width") or info.get("width") or 0,
+                        "height": media_info.get("height") or info.get("height") or 0,
+                        "fps": media_info.get("fps") or info.get("fps") or 0.0,
+                        "has_audio": bool(media_info.get("has_audio")),
                         "is_live": False,
                     }
 

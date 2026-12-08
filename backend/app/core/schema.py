@@ -20,6 +20,7 @@ def ensure_schema():
         _add_column("clips", "source_youtube_id", "source_youtube_id VARCHAR(32)")
         _add_column("clips", "mp4_hash", "mp4_hash VARCHAR(64)")
         _add_column("clips", "public_url", "public_url VARCHAR(1024)")
+        _add_column("trend_sources", "rights_confirmed", "rights_confirmed BOOLEAN NOT NULL DEFAULT FALSE")
         # New Phase 3 columns
         _add_column("published_history", "title_a", "title_a VARCHAR(512)")
         _add_column("published_history", "title_b", "title_b VARCHAR(512)")
@@ -35,6 +36,5 @@ def ensure_schema():
         _add_column("channels", "niche", "niche VARCHAR(100)")
         _add_column("channels", "is_active", "is_active BOOLEAN default 1")
         _add_column("channels", "daily_slots_json", "daily_slots_json JSON")
-        _add_column("channels", "instagram_account_id", "instagram_account_id VARCHAR(128)")
     except Exception as exc:
         print(f"[Schema] migration notice: {exc}")

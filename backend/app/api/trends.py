@@ -1,5 +1,5 @@
 from typing import Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,10 @@ class AssignSlotRequest(BaseModel):
     slot_date_ist: Optional[str] = None
     slot_number: int
     is_tomorrow: bool = False
+
+
+class RightsConfirmationRequest(BaseModel):
+    confirm_ownership_or_license: bool = False
 
 
 def _clip_digest(clip: Clip, video: Optional[Video], slot: Optional[ScheduledSlot] = None) -> dict:
@@ -51,21 +55,46 @@ def _clip_digest(clip: Clip, video: Optional[Video], slot: Optional[ScheduledSlo
 
 
 @router.get("/discover")
-def discover_trends(background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    result = TrendDiscoveryService.discover(db, min_queue=20)
-    queued = db.query(TrendSource).filter(TrendSource.status == "queued").count()
-    if queued >= 1:
-        background_tasks.add_task(process_trending_queue, 2)
-    return result
+def discover_trends(db: Session = Depends(get_db)):
+    rows = db.query(TrendSource).order_by(TrendSource.virality_score.desc()).limit(24).all()
+    return {
+        "success": True,
+        "source": "persistent_database",
+        "count": len(rows),
+        "videos": [TrendDiscoveryService.serialize(row) for row in rows],
+    }
 
 
 @router.post("/discover")
-def trigger_discover(background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    background_tasks.add_task(discover_trending_sources)
-    background_tasks.add_task(process_trending_queue, 3)
-    snapshot = TrendDiscoveryService.discover(db, min_queue=20)
-    snapshot["worker"] = "queued"
-    return snapshot
+def trigger_discover():
+    try:
+        job = discover_trending_sources.delay()
+        return {"success": True, "worker": "queued", "task_id": job.id}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Trend worker unavailable: {exc}")
+
+
+@router.post("/{source_id}/confirm-rights")
+def confirm_source_rights(
+    source_id: str,
+    payload: RightsConfirmationRequest,
+    db: Session = Depends(get_db),
+):
+    if not payload.confirm_ownership_or_license:
+        raise HTTPException(status_code=400, detail="Confirm that you own this content or have a license/authorization before processing it.")
+    source = db.query(TrendSource).filter(TrendSource.id == source_id).first()
+    if not source:
+        raise HTTPException(status_code=404, detail="Trend source not found")
+    if source.status in ("processing", "clipped"):
+        return {"success": True, "status": source.status, "message": "Source has already entered processing."}
+    source.rights_confirmed = True
+    source.status = "queued"
+    db.commit()
+    try:
+        job = process_trending_queue.delay(1)
+        return {"success": True, "status": "queued", "task_id": job.id}
+    except Exception as exc:
+        return {"success": True, "status": "queued", "worker_dispatched": False, "error": str(exc)}
 
 
 @router.get("/digest")

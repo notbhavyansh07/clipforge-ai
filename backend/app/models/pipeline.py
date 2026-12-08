@@ -26,6 +26,7 @@ class TrendSource(Base):
     virality_score = Column(Float, default=0.0)
     status = Column(String(40), default="queued")  # queued, processing, clipped, skipped, failed
     is_short = Column(Boolean, default=False)
+    rights_confirmed = Column(Boolean, default=False, nullable=False)
     error_message = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

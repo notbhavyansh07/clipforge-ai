@@ -7,6 +7,20 @@ from backend.app.services.filmcraft_engine import FilmcraftEngineService
 
 class FFmpegPipelineService:
     @staticmethod
+    def has_audio_stream(media_path: str, ffprobe_bin: Optional[str] = None) -> bool:
+        probe_bin = ffprobe_bin or settings.FFPROBE_PATH
+        cmd = [
+            probe_bin, "-v", "error", "-select_streams", "a:0",
+            "-show_entries", "stream=codec_type", "-of", "csv=p=0", media_path,
+        ]
+        try:
+            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=15)
+            return result.returncode == 0 and "audio" in result.stdout.lower()
+        except Exception as exc:
+            print(f"[FFmpegPipeline] Audio probe failed for {media_path}: {exc}")
+            return False
+
+    @staticmethod
     def render_clip(
         input_video_path: str,
         output_clip_path: str,
@@ -44,6 +58,9 @@ class FFmpegPipelineService:
         bin_path = ffmpeg_bin or settings.FFMPEG_PATH
         duration = min(59.0, max(0.5, end_time - start_time))
         os.makedirs(os.path.dirname(output_clip_path), exist_ok=True)
+        if not FFmpegPipelineService.has_audio_stream(input_video_path):
+            print(f"[FFmpegPipeline] Refusing silent render: source has no readable audio stream: {input_video_path}")
+            return False
 
         w = crop_w or 608
         h = crop_h or 1080
@@ -64,35 +81,8 @@ class FFmpegPipelineService:
             duration=duration
         )
 
-        # --- DYNAMIC SOUND EFFECTS LAYER ---
-        sfx_filters = []
-        if enable_sfx:
-            # Whoosh/riser on hook banner entrance and scene cuts
-            # We'll add subtle audio markers at the start and at scene transition points
-            # amix will duck SFX under speech automatically
-            sfx_filters.append(
-                "[sfx]ebur128=meta=print:measured_I=0,LRA=30,tp=-10[sfx_out]"
-            )
-            # Inject a short whoosh at the very beginning (0.5s) and at major scene cuts
-            # We'll use a simple volume-swap approach: low-volume whoosh under speech
-            sfx_whoosh = (
-                "amovie=assets/whoosh.mp3:loop=0,atrim=0:0.3,volume=0.05[a_whoosh];"
-                "[a_out][a_whoosh]amix=inputs=2:duration=shortest:normalize=0[out]"
-            )
-            # Note: assets folder should contain whoosh.mp3, bleep.mp3, etc.
-            # For now, we'll embed a basic amix-based ducker
-            filter_graph += f";[{out_label}]{sfx_whoosh}"
-
-        # --- SWEAR MASKING / BLEEP CINEMATIC ---
         if enable_swear_masking:
-            # Detect flagged profanity timestamps and insert bleep tone
-            # This requires a CSV/profanity timestamps file
-            # Format: start_ms,end_ms per line in a file
-            swear_file = None
-            # Placeholder: if swear_masking_timestamps path provided, we'd generate bleep tones
-            # For now, we apply a simple audio null filter that can be extended
-            # with a bleep tone generation filter (band-pass noise -> pitch shift -> bleep)
-            filter_graph += ";[a_out]aformat=channel_layouts:sample_fmts=fltp:sample_rates=44100[bleeped]"
+            raise ValueError("Swear masking is not implemented; refusing to render an unmasked clip as masked.")
 
         # Burn in SubStation Alpha subtitles with crisp font rendering
         final_video_label = out_label
@@ -101,7 +91,8 @@ class FFmpegPipelineService:
             filter_graph += f";[{out_label}]subtitles='{clean_ass_path}':fontsdir='temp'[v_final]"
             final_video_label = "v_final"
 
-        # Audio filter chain: EBU R128 normalization to -14 LUFS
+        # Audio filter chain: EBU R128 normalization to -14 LUFS. Sound-effect
+        # mixing is intentionally omitted until a real SFX input is configured.
         a_filter = "loudnorm=I=-14:LRA=7:tp=-1.5" if enable_audio_norm else None
 
         cmd = [
@@ -113,7 +104,7 @@ class FFmpegPipelineService:
             "-i", input_video_path,
             "-filter_complex", filter_graph,
             "-map", f"[{final_video_label}]",
-            "-map", "0:a?",
+            "-map", "0:a:0",
             "-r", "60",                        # 60 FPS ultra smooth framerate
             "-c:v", "libx264",
             "-preset", "veryfast",             # Blazing fast pro render
@@ -132,16 +123,18 @@ class FFmpegPipelineService:
         ]
 
         if a_filter:
-            # Insert audio filter after -map statements, before -c:v
-            # Actually we need to handle the filter_complex already in the cmd
-            cmd.insert(cmd.index("-filter_complex") + 1, "-af")
-            cmd.insert(cmd.index("-af") + 1, a_filter if not enable_swear_masking else "")
+            # Audio filters are output options; keep them after the source stream maps.
+            insert_at = cmd.index("-r")
+            cmd[insert_at:insert_at] = ["-af", a_filter]
 
         try:
             print(f"[FFmpegPipeline] 60FPS Pro Render: {' '.join(cmd)}")
             res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
             if res.returncode == 0 and os.path.exists(output_clip_path):
-                return True
+                if FFmpegPipelineService.has_audio_stream(output_clip_path):
+                    return True
+                print(f"[FFmpegPipeline] Rendered file has no audio stream: {output_clip_path}")
+                return False
             else:
                 err_msg = res.stderr.decode("utf-8", errors="ignore")
                 print(f"[FFmpegPipeline] FFmpeg error:\n{err_msg[-500:]}")

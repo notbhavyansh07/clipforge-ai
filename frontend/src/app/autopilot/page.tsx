@@ -26,6 +26,7 @@ import { api } from '@/lib/api';
 import { AutopilotStatus, AutopilotSlot } from '@/lib/types';
 import AIModelHarnessModal from '@/components/AIModelHarnessModal';
 import TrendingClipDigest from '@/components/TrendingClipDigest';
+import InstagramManualPrepButton from '@/components/InstagramManualPrepButton';
 
 export default function AutoPilotPage() {
   const [status, setStatus] = useState<AutopilotStatus | null>(null);
@@ -281,16 +282,6 @@ export default function AutoPilotPage() {
             <span className="text-xs font-mono text-purple-300 bg-purple-950/80 px-3 py-1 rounded-xl border border-purple-800">
               {status?.channel_title || '@salviashu02'}
             </span>
-            <a
-              href="https://www.instagram.com/stickmantaleshq/"
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs font-mono text-pink-300 bg-pink-950/70 hover:bg-pink-900/70 px-3 py-1 rounded-xl border border-pink-700/60 flex items-center gap-1.5 transition"
-              title="Connected Instagram Reels Account"
-            >
-              <span className="w-2 h-2 rounded-full bg-pink-400" />
-              <span>IG: @stickmantaleshq</span>
-            </a>
           </div>
         </div>
 
@@ -449,6 +440,13 @@ export default function AutoPilotPage() {
                     </button>
                   )}
 
+                  {slot.clip && (
+                    <InstagramManualPrepButton
+                      clip={slot.clip}
+                      className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-pink-600/80 to-purple-600/80 hover:from-pink-500 hover:to-purple-500 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm"
+                    />
+                  )}
+
                   {isPublished && slot.youtube_url ? (
                     <a
                       href={slot.youtube_url}
@@ -561,6 +559,11 @@ export default function AutoPilotPage() {
                     className="flex items-center justify-center gap-1 rounded-xl bg-red-700/80 px-2 py-2 text-[11px] font-semibold text-white hover:bg-red-600"
                   ><Youtube className="h-3 w-3" />Publish</button>
                 </div>
+                <InstagramManualPrepButton
+                  clip={item}
+                  compact
+                  className="mt-2 w-full flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-pink-600/80 to-purple-600/80 hover:from-pink-500 hover:to-purple-500 px-2 py-2 text-[11px] font-semibold text-white transition"
+                />
               </div>
             ))}
           </div>
@@ -673,6 +676,10 @@ export default function AutoPilotPage() {
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               )}
+              <InstagramManualPrepButton
+                clip={previewClip}
+                className="w-full mt-2 py-2 px-3 rounded-xl bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white text-xs font-bold transition flex items-center justify-center gap-2"
+              />
             </div>
           </div>
         </div>

@@ -21,16 +21,19 @@ def process_trending_queue(limit: int = 3):
     db = SessionLocal()
     results = []
     try:
-        TrendDiscoveryService.discover(db, min_queue=20)
         queued = TrendDiscoveryService.next_queued(db, limit=limit)
         for source in queued:
+            if not source.rights_confirmed:
+                source.status = "awaiting_permission"
+                db.commit()
+                continue
             source.status = "processing"
             db.commit()
             try:
                 payload = ClipPipelineService.ingest_and_clip_url(
                     db,
                     source.url,
-                    has_permission=True,
+                    has_permission=bool(source.rights_confirmed),
                     creator_name=source.channel_title,
                     trend_source=source,
                     max_clips=4,

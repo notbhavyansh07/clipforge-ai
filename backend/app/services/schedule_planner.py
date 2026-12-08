@@ -39,7 +39,13 @@ class SchedulePlannerService:
         today = ist_date_offset(0)
         tomorrow = ist_date_offset(1)
         today_slots = cls._fill_date(db, today, extra_titles, force_refresh=force_refresh)
-        tomorrow_slots = cls._fill_date(db, tomorrow, extra_titles, force_refresh=force_refresh)
+        reserved = {
+            "ids": {row.clip_id for row in DedupStore.slots_for_date(db, today)},
+            "titles": {row.normalized_title for row in DedupStore.slots_for_date(db, today)},
+            "sources": {row.source_youtube_id for row in DedupStore.slots_for_date(db, today) if row.source_youtube_id},
+            "paths": {row.output_path for row in DedupStore.slots_for_date(db, today) if row.output_path},
+        }
+        tomorrow_slots = cls._fill_date(db, tomorrow, extra_titles, force_refresh=force_refresh, reserved=reserved)
         return {
             "today_iso": today,
             "tomorrow_iso": tomorrow,
@@ -54,6 +60,7 @@ class SchedulePlannerService:
         slot_date: str,
         extra_titles: List[str],
         force_refresh: bool = False,
+        reserved: Optional[Dict[str, set]] = None,
     ) -> List[Dict[str, Any]]:
         existing = {row.slot_number: row for row in DedupStore.slots_for_date(db, slot_date)}
         result = []
@@ -61,6 +68,11 @@ class SchedulePlannerService:
         used_titles = set(normalize_title(t) for t in extra_titles)
         used_sources = set()
         used_paths = set()
+        reserved = reserved or {}
+        used_ids.update(reserved.get("ids", set()))
+        used_titles.update(reserved.get("titles", set()))
+        used_sources.update(reserved.get("sources", set()))
+        used_paths.update(reserved.get("paths", set()))
 
         for row in existing.values():
             used_ids.add(row.clip_id)
@@ -72,36 +84,32 @@ class SchedulePlannerService:
 
         for slot_number in (1, 2, 3):
             current = existing.get(slot_number)
-            if current and not force_refresh and current.status != "skipped":
+            if current and current.status in ("published", "publishing"):
                 clip = db.query(Clip).filter(Clip.id == current.clip_id).first()
                 result.append(cls._serialize_slot(slot_number, slot_date, current, clip))
                 continue
+            if current and not force_refresh and current.status != "skipped":
+                clip = db.query(Clip).filter(Clip.id == current.clip_id).first()
+                if current.status in ("published", "publishing"):
+                    result.append(cls._serialize_slot(slot_number, slot_date, current, clip))
+                    continue
+                video = db.query(Video).filter(Video.id == clip.video_id).first() if clip else None
+                source_id = clip.source_youtube_id if clip else None
+                conflicts_reserved = bool(
+                    clip and (
+                        clip.id in reserved.get("ids", set())
+                        or normalize_title(clip.title) in reserved.get("titles", set())
+                        or (source_id and source_id in reserved.get("sources", set()))
+                        or (clip.output_path and clip.output_path in reserved.get("paths", set()))
+                    )
+                )
+                if clip and not conflicts_reserved and clip.status == "rendered" and clip.output_path and video and video.has_permission:
+                    result.append(cls._serialize_slot(slot_number, slot_date, current, clip))
+                    continue
+                current.status = "skipped"
+                db.commit()
 
             clip = cls._pick_clip(db, slot_number, used_ids, used_titles, used_sources, used_paths, extra_titles)
-            if not clip:
-                from backend.app.services.clip_pipeline import ClipPipelineService
-                from backend.app.services.trend_discovery import TrendDiscoveryService
-
-                TrendDiscoveryService.discover(db, min_queue=20)
-                queued = TrendDiscoveryService.next_queued(db, limit=2)
-                for source in queued:
-                    source.status = "processing"
-                    db.commit()
-                    try:
-                        ClipPipelineService.ingest_and_clip_url(
-                            db,
-                            source.url,
-                            has_permission=True,
-                            creator_name=source.channel_title,
-                            trend_source=source,
-                            max_clips=3,
-                        )
-                    except Exception as exc:
-                        source.status = "failed"
-                        source.error_message = str(exc)
-                        db.commit()
-                clip = cls._pick_clip(db, slot_number, used_ids, used_titles, used_sources, used_paths, extra_titles)
-
             if not clip:
                 result.append(cls._empty_slot(slot_number, slot_date))
                 continue
@@ -142,7 +150,8 @@ class SchedulePlannerService:
         keywords = SLOT_META[slot_number]["keywords"]
         clips = (
             db.query(Clip)
-            .filter(Clip.status.in_(["rendered", "candidate", "scheduled"]))
+            .join(Video, Clip.video_id == Video.id)
+            .filter(Clip.status == "rendered", Clip.output_path.isnot(None), Video.has_permission.is_(True))
             .order_by(Clip.virality_score.desc())
             .limit(80)
             .all()

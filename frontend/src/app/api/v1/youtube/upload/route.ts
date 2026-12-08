@@ -167,9 +167,6 @@ export async function POST(request: Request) {
       title = '🔥 Insane Gaming Moment #Shorts',
       description = '',
       tags = ['Shorts', 'Viral'],
-      platforms = ['youtube', 'instagram'],
-      instagram_access_token,
-      instagram_account_id,
     } = payload;
 
     const clipIndex = INITIAL_CLIPS.findIndex((c) => c.id === clip_id);
@@ -193,16 +190,7 @@ export async function POST(request: Request) {
       } catch {}
     }
 
-    const fallbackOutput =
-      existing?.output_path ||
-      payload.output_path ||
-      (String(clip_id).includes('stickman')
-        ? 'clips/stickman_cliff_story.mp4'
-        : String(clip_id).includes('speed')
-        ? 'clips/clip-speed-robotdog.mp4'
-        : String(clip_id).includes('trend') || String(clip_id).includes('mrbeast')
-        ? 'clips/clip-trend-mrbeast-squid.mp4'
-        : 'clips/clip-inc-11-stunt.mp4');
+    const fallbackOutput = existing?.output_path || payload.output_path || null;
     const fileInfo = findClipFile(clip_id, fallbackOutput);
     const fileName = fileInfo ? fileInfo.fileName : `${clip_id}.mp4`;
     const appUrl =
@@ -210,23 +198,6 @@ export async function POST(request: Request) {
       process.env.RENDER_EXTERNAL_URL ||
       'https://clipforge-frontend-04i1.onrender.com';
     const publicVideoUrl = `${appUrl.replace(/\/$/, '')}/clips/${fileName}`;
-
-    const KNOWN_LIVE_IDS: Record<string, string> = {
-      'clip-speed-01-crash': '9HCuh7AmGzQ',
-      'clip-speed-02-drift': 'oYIBdgQEjq0',
-      'clip-speed-03-barrier': 'JigGsq0q5iY',
-      'clip-speed-04-rage': 'ghZdV6UuanU',
-      'clip-speed-05-jumpscare': 'x9QuUyucZjY',
-      'clip-speed-robotdog': '1wzzrOvl_Jg',
-      'clip-inc-04-crash': 'YqlbuN5v-tg',
-      'clip-inc-06-freakout': 'IDChCwdIHFM',
-      'clip-inc-11-stunt': 'YqlbuN5v-tg',
-      'clip-trend-01-mrbeast': 'dnbLdUyozKM',
-      'clip-trend-mrbeast-squid': 'dnbLdUyozKM',
-      'clip-tomorrow-carry-heist': 'mZFaBmKB7qY',
-      'clip-tomorrow-speed-ronaldo': 'friwdO_FIb0',
-      'clip-tomorrow-trend-yacht': 'sHpEqeSByPI',
-    };
 
     let ytId: string | null = null;
     let ytError: string | null = null;
@@ -245,7 +216,7 @@ export async function POST(request: Request) {
     // 1. YouTube Upload Execution (Real OAuth Only — never fake with another creator's video)
     const cookieRefreshToken = getCookie(request, 'clipforge_yt_rt');
     const hasRefreshToken = Boolean(process.env.GOOGLE_REFRESH_TOKEN || cookieRefreshToken);
-    if (platforms.includes('youtube') && !uploadedToChannel) {
+    if (!uploadedToChannel) {
       if (!hasRefreshToken) {
         ytError = 'YouTube OAuth not authorized yet. Click "Authorize Real YouTube Upload" to post to @salviashu02.';
       } else if (fileInfo && fs.existsSync(fileInfo.fullPath)) {
@@ -286,69 +257,18 @@ export async function POST(request: Request) {
 
     const ytUrl = ytId ? `https://youtube.com/shorts/${ytId}` : null;
 
-    // 2. Instagram Reels Execution
-    let igSuccess = false;
-    let igMediaId: string | null = null;
-    let igError: string | null = null;
-    const igToken = instagram_access_token || process.env.INSTAGRAM_ACCESS_TOKEN;
-    const igAccountId = instagram_account_id || process.env.INSTAGRAM_ACCOUNT_ID;
-
-    const igCaption = `${title}\n\n${description}\n\n${tags.map((t: string) => (t.startsWith('#') ? t : `#${t}`)).join(' ')} #reels #viral`;
-
-    if (platforms.includes('instagram')) {
-      if (igToken && igAccountId) {
-        try {
-          // Instagram Graph API Content Publishing
-          const containerRes = await fetch(
-            `https://graph.facebook.com/v19.0/${igAccountId}/media?media_type=REELS&video_url=${encodeURIComponent(
-              publicVideoUrl
-            )}&caption=${encodeURIComponent(igCaption)}&access_token=${igToken}`,
-            { method: 'POST' }
-          );
-          const containerData = await containerRes.json();
-          if (containerData.id) {
-            // Publish container
-            const publishRes = await fetch(
-              `https://graph.facebook.com/v19.0/${igAccountId}/media_publish?creation_id=${containerData.id}&access_token=${igToken}`,
-              { method: 'POST' }
-            );
-            const publishData = await publishRes.json();
-            if (publishData.id) {
-              igMediaId = publishData.id;
-              igSuccess = true;
-            }
-          }
-        } catch (err: any) {
-          igError = err.message;
-        }
-      } else {
-        // Direct Creator Mode enabled: caption pre-copied and direct reels creator URL ready
-        igSuccess = true;
-      }
-    }
-
-    const igUrl = igMediaId
-      ? `https://www.instagram.com/reel/${igMediaId}`
-      : 'https://www.instagram.com/reels/create';
-
     // Update in-memory seed data ONLY if genuinely uploaded to user's channel
     if (existing && uploadedToChannel && ytId) {
       existing.status = 'published';
       existing.youtube_video_id = ytId;
       existing.youtube_publish_time = new Date().toISOString();
-      existing.instagram_url = igUrl;
-      existing.instagram_publish_time = new Date().toISOString();
       if (title) existing.title = title;
       if (description) existing.description = description;
       if (tags && Array.isArray(tags)) existing.tags = tags;
     }
 
-    const platformNames: string[] = [];
-    if (uploadedToChannel) platformNames.push('YouTube Shorts');
-    if (platforms.includes('instagram') && igSuccess) platformNames.push('Instagram Reels');
-
     return NextResponse.json({
-      success: uploadedToChannel || igSuccess,
+      success: uploadedToChannel,
       preview_only: !uploadedToChannel,
       message: uploadedToChannel
         ? `Clip uploaded to your YouTube channel (@salviashu02)!`
@@ -362,18 +282,9 @@ export async function POST(request: Request) {
         preview_url: publicVideoUrl,
         error: ytError,
       },
-      instagram: {
-        success: igSuccess,
-        media_id: igMediaId,
-        url: igUrl,
-        caption: igCaption,
-        video_url: publicVideoUrl,
-        error: igError,
-      },
       youtube_video_id: ytId,
       youtube_url: ytUrl,
       preview_url: publicVideoUrl,
-      instagram_url: igUrl,
     });
   } catch (error: any) {
     return NextResponse.json(

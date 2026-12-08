@@ -81,6 +81,7 @@ class Settings(BaseConfig):
     GOOGLE_REDIRECT_URI: str = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/v1/youtube/oauth/callback")
     GOOGLE_REFRESH_TOKEN: str = os.getenv("GOOGLE_REFRESH_TOKEN", "")
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3000")
+    AUTOPILOT_CRON_SECRET: str = os.getenv("AUTOPILOT_CRON_SECRET", "")
     YOUTUBE_API_KEY: str = os.getenv("YOUTUBE_API_KEY", "")
     GOOGLE_API_KEY: str = os.getenv("GOOGLE_API_KEY", "")
     
