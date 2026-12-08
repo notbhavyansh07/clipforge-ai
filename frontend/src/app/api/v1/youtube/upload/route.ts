@@ -14,28 +14,35 @@ function getCookie(req: Request, name: string): string | null {
 async function getGoogleAccessToken(overrideRefreshToken?: string | null): Promise<string> {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const refreshToken = process.env.GOOGLE_REFRESH_TOKEN || overrideRefreshToken;
+  const candidates = [overrideRefreshToken, process.env.GOOGLE_REFRESH_TOKEN].filter(
+    (t): t is string => Boolean(t && t.trim())
+  );
 
-  if (!clientId || !clientSecret || !refreshToken) {
+  if (!clientId || !clientSecret || candidates.length === 0) {
     throw new Error('Google OAuth credentials not configured in environment (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN).');
   }
 
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      refresh_token: refreshToken,
-      grant_type: "refresh_token",
-    }),
-  });
+  let lastError = 'Google token exchange failed';
+  for (const refreshToken of candidates) {
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: "refresh_token",
+      }),
+    });
 
-  const data = await res.json();
-  if (!res.ok || !data.access_token) {
-    throw new Error(`Google token exchange failed: ${JSON.stringify(data)}`);
+    const data = await res.json();
+    if (res.ok && data.access_token) {
+      return data.access_token;
+    }
+    lastError = `Google token exchange failed: ${JSON.stringify(data)}`;
   }
-  return data.access_token;
+
+  throw new Error(lastError);
 }
 
 function findClipFile(clipId: string, outputPath?: string | null): { fullPath: string; fileName: string } | null {
@@ -189,7 +196,9 @@ export async function POST(request: Request) {
     const fallbackOutput =
       existing?.output_path ||
       payload.output_path ||
-      (String(clip_id).includes('speed')
+      (String(clip_id).includes('stickman')
+        ? 'clips/stickman_cliff_story.mp4'
+        : String(clip_id).includes('speed')
         ? 'clips/clip-speed-robotdog.mp4'
         : String(clip_id).includes('trend') || String(clip_id).includes('mrbeast')
         ? 'clips/clip-trend-mrbeast-squid.mp4'

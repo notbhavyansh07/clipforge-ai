@@ -33,6 +33,39 @@ export function getAudioCaptureStream(): MediaStream | null {
   return nodes ? nodes.dest.stream : null;
 }
 
+/**
+ * Pre-fetches and decodes MP3 narration for a shot so WebM export bakes real voiceover audio.
+ */
+export async function fetchDecodedVoiceBuffer(text: string): Promise<AudioBuffer | null> {
+  const nodes = getAudioNodes();
+  if (!nodes || !text.trim()) return null;
+  try {
+    const res = await fetch('/api/v1/studio-3d/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    if (!res.ok) return null;
+    const arr = await res.arrayBuffer();
+    return await nodes.ctx.decodeAudioData(arr);
+  } catch {
+    return null;
+  }
+}
+
+export function playDecodedVoiceBuffer(buffer: AudioBuffer | null): void {
+  const nodes = getAudioNodes();
+  if (!nodes || !buffer) return;
+  const src = nodes.ctx.createBufferSource();
+  src.buffer = buffer;
+  const gain = nodes.ctx.createGain();
+  gain.gain.value = 1.45;
+  src.connect(gain);
+  gain.connect(nodes.ctx.destination);
+  gain.connect(nodes.dest);
+  src.start();
+}
+
 function connectAndPlay(node: AudioNode): void {
   const nodes = getAudioNodes();
   if (!nodes) return;

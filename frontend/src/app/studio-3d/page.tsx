@@ -25,8 +25,10 @@ import {
   type StoryPresetId,
 } from '@/lib/threejsStudio/storyboard';
 import {
+  fetchDecodedVoiceBuffer,
   getAudioCaptureStream,
   getRankedVoices,
+  playDecodedVoiceBuffer,
   playShotEffect,
   speakNarrationLine,
   type VoicePersona,
@@ -216,6 +218,15 @@ export default function Studio3DPage() {
     exportCanvas.height = 1920;
     const ctx = exportCanvas.getContext('2d')!;
 
+    // Pre-fetch real TTS voiceover buffers for every shot so the exported video has full narration audio
+    const voiceBuffers = new Map<string, AudioBuffer | null>();
+    await Promise.all(
+      activeStory.shots.map(async (s) => {
+        const buf = await fetchDecodedVoiceBuffer(s.narration);
+        voiceBuffers.set(s.id, buf);
+      })
+    );
+
     const stream = exportCanvas.captureStream(30);
     const audioStream = getAudioCaptureStream();
     if (audioStream) {
@@ -228,7 +239,7 @@ export default function Studio3DPage() {
       : MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
       ? 'video/webm;codecs=vp9'
       : 'video/webm';
-    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000 });
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 14_000_000 });
     const chunks: BlobPart[] = [];
 
     recorder.ondataavailable = (e) => {
@@ -262,6 +273,7 @@ export default function Studio3DPage() {
       if (state.shotId !== prevExportShot) {
         prevExportShot = state.shotId;
         playShotEffect(state.act, activeStory.style);
+        playDecodedVoiceBuffer(voiceBuffers.get(state.shotId) || null);
       }
 
       ctx.drawImage(glCanvas, 0, 0, 1080, 1920);
