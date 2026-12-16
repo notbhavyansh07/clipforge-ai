@@ -1,6 +1,9 @@
 import os
 import subprocess
-import numpy as np
+try:
+    import numpy as np
+except ImportError:
+    np = None
 from typing import Dict, List, Any
 
 class AudioAnalysisService:
@@ -32,7 +35,7 @@ class AudioAnalysisService:
         2. High-energy emotional peaks
         3. Prolonged silences (< -40dB)
         """
-        if not os.path.exists(wav_path):
+        if np is None or not os.path.exists(wav_path):
             return {
                 "energy_peaks": [],
                 "silence_intervals": [],

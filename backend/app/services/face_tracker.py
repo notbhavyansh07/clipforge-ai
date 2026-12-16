@@ -1,6 +1,10 @@
 import os
-import cv2
-import numpy as np
+try:
+    import cv2
+    import numpy as np
+except ImportError:
+    cv2 = None
+    np = None
 from typing import List, Dict, Any, Tuple
 
 class FaceTrackerService:
@@ -21,7 +25,7 @@ class FaceTrackerService:
         Returns a list of crop parameters per time segment:
         [{"timestamp": 0.0, "crop_x": 420, "crop_w": 608, "crop_h": 1080}, ...]
         """
-        if not os.path.exists(video_path):
+        if cv2 is None or np is None or not os.path.exists(video_path):
             return [{"timestamp": start_time, "crop_x": 656, "crop_w": 608, "crop_h": 1080}]
 
         cap = cv2.VideoCapture(video_path)

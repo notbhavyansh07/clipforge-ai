@@ -4,11 +4,11 @@ services:
     name: clipforge-backend
     runtime: python
     plan: free
-    buildCommand: pip install -r backend/requirements.txt
+    buildCommand: pip install -r backend/requirements-render.txt
     startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: PYTHON_VERSION
-        value: 3.12.0
+        value: 3.11.9
       - key: PROJECT_NAME
         value: "ClipForge AI"
       - key: DATABASE_URL
