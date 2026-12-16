@@ -51,6 +51,33 @@ export default function DashboardPage() {
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [activeVisualizerTab, setActiveVisualizerTab] = useState<'preview' | 'benchmark'>('preview');
   const [justIngestedVideo, setJustIngestedVideo] = useState<Video | null>(null);
+  const [liveTrends, setLiveTrends] = useState<any[]>([]);
+  const [clippingTrendUrl, setClippingTrendUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch('/api/v1/trends/discover', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.videos) && d.videos.length > 0) {
+          setLiveTrends(d.videos.slice(0, 6));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleAutoClipTrend = async (trendUrl: string) => {
+    if (!trendUrl || clippingTrendUrl) return;
+    try {
+      setClippingTrendUrl(trendUrl);
+      const created = await api.ingestUrl({ url: trendUrl, has_permission: true });
+      await fetchVideos();
+      router.push(`/editor/${created.id}`);
+    } catch (err: any) {
+      alert(`Auto-Clip error: ${err.message}`);
+    } finally {
+      setClippingTrendUrl(null);
+    }
+  };
 
   useEffect(() => {
     setActiveAIProvider(api.getActiveAIProvider());
@@ -257,6 +284,76 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* 🔥 LIVE VIRAL RADAR: OPUS-STYLE 1-CLICK AUTO-CLIPPING */}
+      {liveTrends.length > 0 && (
+        <section className="pro-fade-in glass-panel-glow rounded-3xl p-5 md:p-6 shadow-xl space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="p-2 rounded-xl bg-amber-500/15 border border-amber-500/30">
+                <Flame className="w-4 h-4 text-amber-400" />
+              </span>
+              <div>
+                <h2 className="text-sm md:text-base font-bold text-white">
+                  Live Viral Radar — 1-Click Auto-Clip
+                </h2>
+                <p className="text-[11px] text-gray-400">
+                  Real-time breakout YouTube videos scored by views/hour &amp; engagement. Click any to generate Shorts instantly.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/autopilot"
+              className="text-xs font-semibold text-emerald-300 hover:text-emerald-200 flex items-center gap-1"
+            >
+              <span>Open Daily Autopilot</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {liveTrends.map((t) => (
+              <div
+                key={t.youtube_id}
+                className="reanimate-card flex items-center gap-3 p-3 rounded-2xl bg-black/45 border border-white/[0.08] hover:border-purple-500/50"
+              >
+                <img
+                  src={t.thumbnail}
+                  alt={t.title}
+                  className="w-20 h-14 object-cover rounded-xl shrink-0 bg-black"
+                />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">
+                      {t.breakout_multiplier}x
+                    </span>
+                    <span className="text-[10px] text-gray-400 truncate">{t.channel}</span>
+                  </div>
+                  <p className="text-xs font-semibold text-white line-clamp-1">{t.title}</p>
+                  <button
+                    type="button"
+                    disabled={clippingTrendUrl === t.url}
+                    onClick={() => handleAutoClipTrend(t.url)}
+                    className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-600/80 hover:bg-purple-500 disabled:opacity-50 text-[10px] font-bold text-white transition"
+                  >
+                    {clippingTrendUrl === t.url ? (
+                      <>
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>Clipping...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="w-3 h-3" />
+                        <span>Auto-Clip Now</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 🎬 VIDEO PROJECTS LIBRARY */}
       <div className="space-y-4">

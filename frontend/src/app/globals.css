@@ -43,22 +43,42 @@ body {
 
 /* Reanimate-inspired micro-interactions */
 .reanimate-card {
-  transition: transform 240ms var(--ease-hover), box-shadow 240ms var(--ease-hover), border-color 240ms var(--ease-hover);
+  transition: transform 260ms var(--ease-hover), box-shadow 260ms var(--ease-hover), border-color 260ms var(--ease-hover);
   will-change: transform;
 }
 .reanimate-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-4px);
+  box-shadow: 0 12px 32px -8px rgba(168, 85, 247, 0.25);
+}
+
+@keyframes gradient-shimmer {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes pro-fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.pro-fade-in {
+  animation: pro-fade-up 480ms var(--ease-reanimate) both;
 }
 
 .gradient-border {
   position: relative;
   background: linear-gradient(60deg, #a855f7, #00F0FF, #FF0055);
+  background-size: 200% 200%;
+  animation: gradient-shimmer 6s ease infinite;
   padding: 1px;
   border-radius: 1rem;
 }
 
 .gradient-text {
   background: linear-gradient(135deg, #FFDD00 0%, #00FF66 45%, #00F0FF 100%);
+  background-size: 200% 200%;
+  animation: gradient-shimmer 5s ease infinite;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
