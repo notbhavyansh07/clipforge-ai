@@ -219,6 +219,24 @@ export async function GET(request: Request) {
       youtubeError = ytAuthErr?.message || 'YouTube OAuth token unavailable';
     }
 
+    // Channel-level IST day deduplication (survives Render cold starts / restarts)
+    if (accessToken && !forcedSlot) {
+      const publishedTodayCount = recentOnChannel.filter((v) => {
+        if (!v.publishedAt) return false;
+        const pubIst = getISTDate(new Date(v.publishedAt));
+        const pubKey = `${pubIst.getUTCFullYear()}-${String(pubIst.getUTCMonth() + 1).padStart(2, '0')}-${String(pubIst.getUTCDate()).padStart(2, '0')}`;
+        return pubKey === todayKey;
+      }).length;
+      if (publishedTodayCount >= slotNumber) {
+        uploadedToday.add(dedupeKey);
+        return NextResponse.json({
+          success: true,
+          skipped: true,
+          reason: `Already uploaded ${publishedTodayCount} Short(s) today (${todayKey} IST) on @salviashu02 for Slot #${slotNumber}.`,
+        });
+      }
+    }
+
     let liveTrendTitle: string | null = null;
     if (accessToken) {
       try {
@@ -245,13 +263,15 @@ export async function GET(request: Request) {
 
     const pool = slotPools[slotNumber] || slotPools[1];
     const rotatedPool = [...pool.slice(dayIndex % pool.length), ...pool.slice(0, dayIndex % pool.length)];
+    const allEligibleIds = Array.from(new Set([...rotatedPool, ...INITIAL_CLIPS.map((c) => c.id)]));
 
     let clip = INITIAL_CLIPS.find((c) => c.id === rotatedPool[0]) || INITIAL_CLIPS[0];
     let foundFresh = !accessToken;
     if (accessToken) {
-      for (const candidateId of rotatedPool) {
+      for (const candidateId of allEligibleIds) {
         const candidate = INITIAL_CLIPS.find((c) => c.id === candidateId);
         if (!candidate) continue;
+        if (!resolveMp4Path(candidate.output_path, candidate.id)) continue;
         if (!findMatchingChannelVideo(recentOnChannel, candidate.title)) {
           clip = candidate;
           foundFresh = true;
