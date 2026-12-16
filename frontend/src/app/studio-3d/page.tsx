@@ -31,6 +31,8 @@ import {
   playDecodedVoiceBuffer,
   playShotEffect,
   speakNarrationLine,
+  ensureAudioContextResumed,
+  startKeepAliveSilentBed,
   type VoicePersona,
 } from '@/lib/threejsStudio/voiceAndSfx';
 
@@ -218,6 +220,9 @@ export default function Studio3DPage() {
     exportCanvas.height = 1920;
     const ctx = exportCanvas.getContext('2d')!;
 
+    await ensureAudioContextResumed();
+    const stopKeepAlive = startKeepAliveSilentBed();
+
     // Pre-fetch real TTS voiceover buffers for every shot so the exported video has full narration audio
     const voiceBuffers = new Map<string, AudioBuffer | null>();
     await Promise.all(
@@ -247,6 +252,7 @@ export default function Studio3DPage() {
     };
 
     recorder.onstop = () => {
+      stopKeepAlive();
       const blob = new Blob(chunks, { type: 'video/webm' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -262,6 +268,7 @@ export default function Studio3DPage() {
     const duration = activeStory.durationSec;
     const fps = 30;
     const totalFrames = Math.ceil(duration * fps);
+    const exportStartMs = performance.now();
 
     let prevExportShot = '';
     for (let f = 0; f <= totalFrames; f++) {
@@ -309,7 +316,10 @@ export default function Studio3DPage() {
       }
       ctx.restore();
 
-      await new Promise((r) => setTimeout(r, 1000 / fps));
+      const waitMs = exportStartMs + t * 1000 - performance.now();
+      if (waitMs > 0) {
+        await new Promise((r) => setTimeout(r, waitMs));
+      }
     }
 
     recorder.stop();

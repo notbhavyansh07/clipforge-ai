@@ -33,6 +33,32 @@ export function getAudioCaptureStream(): MediaStream | null {
   return nodes ? nodes.dest.stream : null;
 }
 
+export async function ensureAudioContextResumed(): Promise<void> {
+  const nodes = getAudioNodes();
+  if (nodes && nodes.ctx.state === 'suspended') {
+    await nodes.ctx.resume().catch(() => {});
+  }
+}
+
+export function startKeepAliveSilentBed(): () => void {
+  const nodes = getAudioNodes();
+  if (!nodes) return () => {};
+  const osc = nodes.ctx.createOscillator();
+  const gain = nodes.ctx.createGain();
+  osc.frequency.value = 60;
+  gain.gain.value = 0.0001;
+  osc.connect(gain);
+  gain.connect(nodes.dest);
+  osc.start();
+  return () => {
+    try {
+      osc.stop();
+      osc.disconnect();
+      gain.disconnect();
+    } catch {}
+  };
+}
+
 /**
  * Pre-fetches and decodes MP3 narration for a shot so WebM export bakes real voiceover audio.
  */

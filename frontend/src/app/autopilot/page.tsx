@@ -430,14 +430,23 @@ export default function AutoPilotPage() {
                 {/* Slot Action Footer */}
                 <div className="pt-2 flex flex-col gap-2">
                   {slot.clip && (
-                    <button
-                      type="button"
-                      onClick={() => setPreviewClip(slot.clip)}
-                      className="w-full py-2 px-3 rounded-xl bg-[#161928] hover:bg-[#20253d] text-purple-300 hover:text-white text-xs font-semibold border border-purple-900/40 transition flex items-center justify-center gap-2 shadow-sm"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current text-purple-400" />
-                      <span>Preview Rendered Short (In-App)</span>
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewClip(slot.clip)}
+                        className="w-full py-2 px-3 rounded-xl bg-[#161928] hover:bg-[#20253d] text-purple-300 hover:text-white text-xs font-semibold border border-purple-900/40 transition flex items-center justify-center gap-2 shadow-sm"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current text-purple-400" />
+                        <span>Preview</span>
+                      </button>
+                      <Link
+                        href={`/editor/${slot.clip.video_id || 'vid-demo-01'}`}
+                        className="w-full py-2 px-3 rounded-xl bg-[#161928] hover:bg-[#20253d] text-cyan-300 hover:text-white text-xs font-semibold border border-cyan-900/40 transition flex items-center justify-center gap-2 shadow-sm"
+                      >
+                        <span>Manual Edit</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    </div>
                   )}
 
                   {slot.clip && (
