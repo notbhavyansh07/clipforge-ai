@@ -79,16 +79,32 @@ export async function fetchDecodedVoiceBuffer(text: string): Promise<AudioBuffer
   }
 }
 
-export function playDecodedVoiceBuffer(buffer: AudioBuffer | null): void {
+let activeVoiceSource: AudioBufferSourceNode | null = null;
+
+export function playDecodedVoiceBuffer(buffer: AudioBuffer | null, shotDurationSec?: number): void {
   const nodes = getAudioNodes();
   if (!nodes || !buffer) return;
+  if (activeVoiceSource) {
+    try {
+      activeVoiceSource.stop();
+      activeVoiceSource.disconnect();
+    } catch {}
+    activeVoiceSource = null;
+  }
   const src = nodes.ctx.createBufferSource();
   src.buffer = buffer;
+  if (shotDurationSec && shotDurationSec > 0.4 && buffer.duration > shotDurationSec - 0.1) {
+    src.playbackRate.value = Math.min(1.28, Math.max(1.0, buffer.duration / Math.max(0.4, shotDurationSec - 0.1)));
+  }
   const gain = nodes.ctx.createGain();
   gain.gain.value = 1.45;
   src.connect(gain);
   gain.connect(nodes.ctx.destination);
   gain.connect(nodes.dest);
+  activeVoiceSource = src;
+  src.onended = () => {
+    if (activeVoiceSource === src) activeVoiceSource = null;
+  };
   src.start();
 }
 

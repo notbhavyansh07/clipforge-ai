@@ -219,6 +219,8 @@ export default function Studio3DPage() {
     exportCanvas.width = 1080;
     exportCanvas.height = 1920;
     const ctx = exportCanvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
     await ensureAudioContextResumed();
     const stopKeepAlive = startKeepAliveSilentBed();
@@ -232,7 +234,7 @@ export default function Studio3DPage() {
       })
     );
 
-    const stream = exportCanvas.captureStream(30);
+    const stream = exportCanvas.captureStream(60);
     const audioStream = getAudioCaptureStream();
     if (audioStream) {
       for (const track of audioStream.getAudioTracks()) {
@@ -244,7 +246,11 @@ export default function Studio3DPage() {
       : MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
       ? 'video/webm;codecs=vp9'
       : 'video/webm';
-    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 14_000_000 });
+    const recorder = new MediaRecorder(stream, {
+      mimeType,
+      videoBitsPerSecond: 14_000_000,
+      audioBitsPerSecond: 192_000,
+    });
     const chunks: BlobPart[] = [];
 
     recorder.ondataavailable = (e) => {
@@ -263,10 +269,10 @@ export default function Studio3DPage() {
       setIsExporting(false);
     };
 
-    recorder.start();
+    recorder.start(250);
 
     const duration = activeStory.durationSec;
-    const fps = 30;
+    const fps = 60;
     const totalFrames = Math.ceil(duration * fps);
     const exportStartMs = performance.now();
 
@@ -279,8 +285,10 @@ export default function Studio3DPage() {
 
       if (state.shotId !== prevExportShot) {
         prevExportShot = state.shotId;
+        const shotMeta = activeStory.shots.find((s) => s.id === state.shotId);
+        const shotDur = shotMeta ? shotMeta.endTime - shotMeta.startTime : undefined;
         playShotEffect(state.act, activeStory.style);
-        playDecodedVoiceBuffer(voiceBuffers.get(state.shotId) || null);
+        playDecodedVoiceBuffer(voiceBuffers.get(state.shotId) || null, shotDur);
       }
 
       ctx.drawImage(glCanvas, 0, 0, 1080, 1920);
