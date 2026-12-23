@@ -256,9 +256,9 @@ export async function GET(request: Request) {
     }
 
     const slotPools: Record<number, string[]> = {
-      1: ['clip-inc-10-graphics', 'clip-inc-08-ai', 'clip-inc-07-shootout', 'clip-inc-11-stunt', 'clip-inc-02-chase', 'clip-inc-06-freakout', 'clip-tomorrow-carry-heist'],
-      2: ['clip-speed-robotdog', 'clip-speed-08-deskslam', 'clip-speed-07-shock', 'clip-speed-05-jumpscare', 'clip-tomorrow-speed-ronaldo', 'clip-speed-01-crash'],
-      3: ['stickman-cliff-story', 'clip-tomorrow-trend-yacht', 'clip-trend-01-mrbeast', 'clip-trend-mrbeast-squid'],
+      1: ['stickman-cliff-story', 'clip-tomorrow-speed-ronaldo', 'clip-speed-robotdog', 'clip-speed-08-deskslam'],
+      2: ['clip-tomorrow-carry-heist', 'clip-trend-01-mrbeast', 'clip-trend-mrbeast-squid', 'clip-speed-07-shock'],
+      3: ['clip-tomorrow-trend-yacht', 'clip-speed-05-jumpscare', 'clip-speed-06-accel', 'clip-inc-11-stunt'],
     };
 
     const pool = slotPools[slotNumber] || slotPools[1];
