@@ -128,6 +128,14 @@ async function uploadShortDirect(
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
+    const configuredSecret = process.env.CRON_SECRET;
+    if (configuredSecret) {
+      const authHeader = request.headers.get('authorization') || '';
+      const querySecret = url.searchParams.get('secret') || '';
+      if (authHeader !== `Bearer ${configuredSecret}` && querySecret !== configuredSecret) {
+        return NextResponse.json({ success: false, error: 'Unauthorized cron trigger' }, { status: 401 });
+      }
+    }
     const forcedSlotParam = url.searchParams.get('slot');
     const forcedSlot = forcedSlotParam ? Number(forcedSlotParam) : null;
     if (forcedSlotParam && (!Number.isInteger(forcedSlot) || forcedSlot! < 1 || forcedSlot! > 3)) {
