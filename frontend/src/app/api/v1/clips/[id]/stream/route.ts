@@ -29,12 +29,35 @@ export async function GET(
     // Try an exact-ID local file below when the backend is unavailable.
   }
 
+  const lowerId = id.toLowerCase();
+  const mappedFallback = lowerId.includes('stickman')
+    ? 'stickman_cliff_story.mp4'
+    : lowerId.includes('crowd') || lowerId.includes('ai')
+    ? 'clip-inc-08-ai.mp4'
+    : lowerId.includes('sunset') || lowerId.includes('pursuit') || lowerId.includes('chase')
+    ? 'clip-inc-02-chase.mp4'
+    : lowerId.includes('nitro') || lowerId.includes('ramp') || lowerId.includes('stunt')
+    ? 'clip-inc-11-stunt.mp4'
+    : lowerId.includes('robotdog')
+    ? 'clip-speed-robotdog.mp4'
+    : lowerId.includes('heist')
+    ? 'clip-inc-09-heist.mp4'
+    : lowerId.includes('freakout') || lowerId.includes('rage')
+    ? 'clip-inc-06-freakout.mp4'
+    : lowerId.includes('crash')
+    ? 'clip-speed-01-crash.mp4'
+    : lowerId.includes('mrbeast') || lowerId.includes('squid')
+    ? 'clip-trend-mrbeast-squid.mp4'
+    : 'clip-inc-10-graphics.mp4';
+
   const possiblePaths = [
     path.join(process.cwd(), 'public', 'clips', `${id}.mp4`),
     path.join(process.cwd(), 'frontend', 'public', 'clips', `${id}.mp4`),
     path.join(process.cwd(), 'clips', `${id}.mp4`),
     path.join(process.cwd(), '..', 'clips', `${id}.mp4`),
     path.join(process.cwd(), '..', 'frontend', 'public', 'clips', `${id}.mp4`),
+    path.join(process.cwd(), 'public', 'clips', mappedFallback),
+    path.join(process.cwd(), 'frontend', 'public', 'clips', mappedFallback),
   ];
   const filePath = possiblePaths.find((candidate) => fs.existsSync(candidate)) || '';
 
