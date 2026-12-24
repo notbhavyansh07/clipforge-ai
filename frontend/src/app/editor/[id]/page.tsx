@@ -92,6 +92,12 @@ export default function ClipEditorPage() {
     return m ? m[1] : null;
   }, [video?.source_url, video?.creator_url]);
 
+  useEffect(() => {
+    if (sourceYouTubeId && video?.id?.startsWith('vid-17')) {
+      setPlayerMode('youtube');
+    }
+  }, [sourceYouTubeId, video?.id]);
+
   // Editable clip metadata
   const [clipTitle, setClipTitle] = useState('');
   const [clipHook, setClipHook] = useState('');

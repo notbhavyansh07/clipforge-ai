@@ -187,16 +187,22 @@ export const api = {
   },
 
   async getVideo(id: string): Promise<Video> {
+    const localFound = getStoredVideos().find((v) => v.id === id);
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3500);
       const res = await fetch(`${BASE_URL}/videos/${id}`, { signal: controller.signal });
       clearTimeout(timeoutId);
-      if (res.ok) return await res.json();
+      if (res.ok) {
+        const remote = await res.json();
+        if (localFound && (!remote.source_url || remote.title === 'Imported Trending Stream')) {
+          return { ...remote, ...localFound };
+        }
+        return remote;
+      }
     } catch {}
 
-    const found = getStoredVideos().find((v) => v.id === id);
-    if (found) return found;
+    if (localFound) return localFound;
     throw new Error('Video not found');
   },
 
