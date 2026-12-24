@@ -533,19 +533,41 @@ export async function POST(
 
     const picked = candidates.slice(0, Math.min(count, candidates.length));
     const ts = Date.now();
+    const isCustomUrlIngest =
+      vidId.startsWith('vid-17') &&
+      videoTitle &&
+      videoTitle !== 'Imported Viral Stream' &&
+      videoTitle !== 'Imported Trending Stream';
+    const cleanBaseTitle = videoTitle.replace(/#Shorts/gi, '').trim().slice(0, 44);
+    const customAngles = [
+      { label: 'OPENING HOOK', emoji: '🔥', start: 12, dur: 15 },
+      { label: 'PEAK REACTION', emoji: '😱', start: 48, dur: 16 },
+      { label: 'INSANE CLIMAX', emoji: '⚡', start: 92, dur: 15 },
+      { label: 'VIRAL LOOP CUT', emoji: '🚀', start: 135, dur: 15 },
+    ];
 
     const generatedClips = picked.map((scene, i) => {
-      const startOffset = scene.start_time + (unseen.length < count ? i * 47 : 0);
+      const angle = customAngles[i % customAngles.length];
+      const startOffset = isCustomUrlIngest
+        ? angle.start
+        : scene.start_time + (unseen.length < count ? i * 47 : 0);
+      const clipDuration = isCustomUrlIngest ? angle.dur : scene.duration;
       const customPrefix = prompt ? `🎯 ${prompt.toUpperCase().slice(0, 28)}: ` : '';
+      const resolvedTitle = isCustomUrlIngest
+        ? `${customPrefix}${angle.emoji} ${cleanBaseTitle} (${angle.label})`
+        : `${customPrefix}${scene.title}`;
+      const resolvedHook = isCustomUrlIngest
+        ? `${angle.emoji} ${creatorName}: Wait for the ${angle.label.toLowerCase()}!`
+        : scene.hook;
       return {
         id: `clip-${vidId.slice(0, 8)}-${scene.suffix}-${ts}-${i}`,
         video_id: vidId,
-        title: `${customPrefix}${scene.title}`,
-        hook_text: scene.hook,
-        description: `4K 60FPS Viral Cut from ${creatorName} (${scene.location}): ${scene.incident_type}. #Shorts #Viral #Trending`,
+        title: resolvedTitle,
+        hook_text: resolvedHook,
+        description: `4K 60FPS Viral Cut from ${creatorName} (${scene.location}): ${cleanBaseTitle || scene.incident_type}. #Shorts #Viral #Trending`,
         start_time: startOffset,
-        end_time: startOffset + scene.duration,
-        duration: scene.duration,
+        end_time: startOffset + clipDuration,
+        duration: clipDuration,
         virality_score: scene.virality_score,
         score_breakdown: {
           hook: Math.min(100, scene.virality_score + 0.2),

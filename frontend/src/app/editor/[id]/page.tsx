@@ -621,14 +621,37 @@ export default function ClipEditorPage() {
             style={{ filter: thumbnailStyleFilter }}
           >
             {playerMode === 'youtube' && sourceYouTubeId && selectedClip ? (
-              <iframe
-                key={`${sourceYouTubeId}-${selectedClip.id}`}
-                src={`https://www.youtube.com/embed/${sourceYouTubeId}?start=${Math.max(0, Math.floor(selectedClip.start_time || 0))}&end=${Math.max(15, Math.ceil((selectedClip.start_time || 0) + (selectedClip.duration || 15)))}&autoplay=1&rel=0`}
-                title={selectedClip.title}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-                className="w-full h-full border-0"
-              />
+              <div className="w-full h-full flex flex-col items-center justify-between bg-gradient-to-b from-[#0b0d17] via-black to-[#0b0d17] p-3">
+                <div className="w-full text-center pt-2 px-2">
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-red-500/20 border border-red-500/40 text-[10px] font-mono text-red-300 mb-1.5">
+                    CLIP WINDOW: {Math.floor(selectedClip.start_time || 0)}s → {Math.ceil((selectedClip.start_time || 0) + (selectedClip.duration || 15))}s ({selectedClip.duration || 15}s)
+                  </span>
+                  <p className="text-xs font-extrabold text-amber-300 line-clamp-2">
+                    {selectedClip.hook_text || selectedClip.title}
+                  </p>
+                </div>
+                <div className="w-full aspect-video rounded-xl overflow-hidden border border-white/15 shadow-lg bg-black">
+                  <iframe
+                    key={`${sourceYouTubeId}-${selectedClip.id}`}
+                    src={`https://www.youtube.com/embed/${sourceYouTubeId}?start=${Math.max(0, Math.floor(selectedClip.start_time || 0))}&end=${Math.max(15, Math.ceil((selectedClip.start_time || 0) + (selectedClip.duration || 15)))}&autoplay=1&playsinline=1&controls=1&rel=0`}
+                    title={selectedClip.title}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    className="w-full h-full border-0"
+                  />
+                </div>
+                <div className="w-full text-center pb-2 px-2">
+                  <p className="text-[11px] font-bold text-white line-clamp-2">{selectedClip.title}</p>
+                  <a
+                    href={`https://www.youtube.com/watch?v=${sourceYouTubeId}&t=${Math.max(0, Math.floor(selectedClip.start_time || 0))}s`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-flex items-center gap-1 text-[10px] font-mono text-cyan-300 hover:text-cyan-200 underline"
+                  >
+                    Open Source Moment on YouTube ↗
+                  </a>
+                </div>
+              </div>
             ) : playerMode === 'remotion' && selectedClip && video ? (
               <RemotionShortPlayer
                 clip={selectedClip}

@@ -957,8 +957,13 @@ export const api = {
         .map(findClipById)
         .filter((c): c is Clip => Boolean(c))
         .filter((c) => !isTakenAcrossSlots(c));
-      // Filter out clips already uploaded on @salviashu02 OR marked published locally
-      const fresh = resolved.filter((c) => c.status !== 'published' && !isAlreadyOnChannel(c));
+      // Filter out clips already uploaded on channel OR marked published locally
+      let fresh = resolved.filter((c) => c.status !== 'published' && !isAlreadyOnChannel(c));
+      if (fresh.length === 0) {
+        fresh = [...allClips, ...INITIAL_CLIPS].filter(
+          (c) => !isTakenAcrossSlots(c) && c.status !== 'published' && !isAlreadyOnChannel(c)
+        );
+      }
       const todayClip = fresh[0] || resolved[0] || null;
       markUsedAcrossSlots(todayClip);
 
