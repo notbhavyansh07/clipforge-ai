@@ -404,6 +404,7 @@ export const api = {
           count,
           videoTitle: video.title,
           creatorName: video.creator_name || 'Creator',
+          sourceUrl: video.source_url || video.creator_url || '',
           existingLocations,
           existingMedia,
           prompt,

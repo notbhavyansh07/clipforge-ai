@@ -487,6 +487,7 @@ export async function POST(
       count = 3,
       videoTitle = 'Viral Stream',
       creatorName = 'Creator',
+      sourceUrl = '',
       existingLocations = [],
       existingMedia = [],
       prompt = '',
@@ -531,13 +532,20 @@ export async function POST(
     const partialUnseen = bank.filter((s) => !usedLoc.has(s.location.toLowerCase()));
     const candidates = unseen.length >= count ? unseen : partialUnseen.length > 0 ? partialUnseen : bank;
 
-    const picked = candidates.slice(0, Math.min(count, candidates.length));
-    const ts = Date.now();
     const isCustomUrlIngest =
       vidId.startsWith('vid-17') &&
       videoTitle &&
       videoTitle !== 'Imported Viral Stream' &&
       videoTitle !== 'Imported Trending Stream';
+    const ytMatch = String(sourceUrl || '').match(
+      /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/
+    );
+    const customThumb = ytMatch ? `https://i.ytimg.com/vi/${ytMatch[1]}/hqdefault.jpg` : null;
+    const targetCount = isCustomUrlIngest ? Math.max(count, 6) : count;
+    const picked = isCustomUrlIngest
+      ? Array.from({ length: targetCount }, (_, i) => candidates[i % candidates.length])
+      : candidates.slice(0, Math.min(count, candidates.length));
+    const ts = Date.now();
     const cleanBaseTitle = videoTitle.replace(/#Shorts/gi, '').trim().slice(0, 44);
     const customAngles = [
       { label: 'OPENING HOOK', emoji: '🔥', start: 12, dur: 18 },
@@ -581,7 +589,7 @@ export async function POST(
         virality_reason: `Distinct scene shift detected at ${scene.location} — ${scene.incident_type}.`,
         status: 'rendered',
         output_path: `clips/${scene.video_file}.mp4`,
-        thumbnail_path: `/clips/${scene.video_file}_thumb.jpg`,
+        thumbnail_path: customThumb || `/clips/${scene.video_file}_thumb.jpg`,
         captions_data: JSON.stringify(scene.captions),
         caption_style: {
           preset: 'karaoke_bold',
