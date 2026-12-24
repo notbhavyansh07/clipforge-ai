@@ -540,10 +540,12 @@ export async function POST(
       videoTitle !== 'Imported Trending Stream';
     const cleanBaseTitle = videoTitle.replace(/#Shorts/gi, '').trim().slice(0, 44);
     const customAngles = [
-      { label: 'OPENING HOOK', emoji: '🔥', start: 12, dur: 15 },
-      { label: 'PEAK REACTION', emoji: '😱', start: 48, dur: 16 },
-      { label: 'INSANE CLIMAX', emoji: '⚡', start: 92, dur: 15 },
-      { label: 'VIRAL LOOP CUT', emoji: '🚀', start: 135, dur: 15 },
+      { label: 'OPENING HOOK', emoji: '🔥', start: 12, dur: 18 },
+      { label: 'EARLY TWIST', emoji: '🤯', start: 78, dur: 22 },
+      { label: 'MID-STREAM CHAOS', emoji: '⚡', start: 185, dur: 24 },
+      { label: 'PEAK REACTION', emoji: '😱', start: 340, dur: 22 },
+      { label: 'INSANE CLIMAX', emoji: '💥', start: 560, dur: 25 },
+      { label: 'VIRAL LOOP FINALE', emoji: '🚀', start: 840, dur: 20 },
     ];
 
     const generatedClips = picked.map((scene, i) => {

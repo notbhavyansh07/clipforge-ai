@@ -50,7 +50,9 @@ export async function POST(request: Request) {
         if (oembedRes.ok) {
           const info = await oembedRes.json();
           if (info.title) title = info.title;
-          if (!creator_name && info.author_name) resolvedCreator = info.author_name;
+          if ((!creator_name || creator_name === 'Creator') && info.author_name) {
+            resolvedCreator = info.author_name;
+          }
         }
       } catch {}
     }

@@ -224,12 +224,15 @@ export const api = {
       const res = await fetch(`${BASE_URL}/videos/ingest/url`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...data, creator_name: detectedCreator }),
+        body: JSON.stringify({
+          ...data,
+          ...(detectedCreator !== 'Creator' ? { creator_name: detectedCreator } : {}),
+        }),
       });
       if (res.ok) {
         const result = await res.json();
-        // Pre-seed clips immediately so editor is never empty
-        await this.generateDiverseClips(result, 3, []);
+        // Pre-seed 6 distinct YouTube Shorts moments across the stream
+        await this.generateDiverseClips(result, 6, []);
         saveStoredVideos([result, ...getStoredVideos()]);
         return result;
       }
