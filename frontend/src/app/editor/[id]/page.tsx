@@ -85,7 +85,12 @@ export default function ClipEditorPage() {
   const [playbackRate, setPlaybackRate] = useState(1.0);
   const [streamFilter, setStreamFilter] = useState<'all' | 'top' | 'pursuits' | 'heists' | 'crashes'>('all');
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const [playerMode, setPlayerMode] = useState<'remotion' | 'native'>('remotion');
+  const [playerMode, setPlayerMode] = useState<'remotion' | 'native' | 'youtube'>('remotion');
+  const sourceYouTubeId = useMemo(() => {
+    const raw = video?.source_url || video?.creator_url || '';
+    const m = raw.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/);
+    return m ? m[1] : null;
+  }, [video?.source_url, video?.creator_url]);
 
   // Editable clip metadata
   const [clipTitle, setClipTitle] = useState('');
@@ -572,6 +577,20 @@ export default function ClipEditorPage() {
               >
                 {playerMode === 'remotion' ? '⚡ Remotion' : '🎥 Native'}
               </button>
+              {sourceYouTubeId && (
+                <button
+                  type="button"
+                  onClick={() => setPlayerMode(playerMode === 'youtube' ? 'remotion' : 'youtube')}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono transition border ${
+                    playerMode === 'youtube'
+                      ? 'bg-red-600 text-white border-red-400 shadow-sm'
+                      : 'bg-gray-800 text-gray-400 border-gray-700 hover:text-white'
+                  }`}
+                  title="Play the exact timestamped segment from the source YouTube stream"
+                >
+                  ▶ YT Clip
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowSafeZoneOverlay(!showSafeZoneOverlay)}
@@ -595,7 +614,16 @@ export default function ClipEditorPage() {
             className="relative w-[300px] sm:w-[320px] h-[534px] sm:h-[568px] bg-black rounded-3xl overflow-hidden border-2 border-purple-500/40 shadow-2xl flex items-center justify-center group transition-all duration-300"
             style={{ filter: thumbnailStyleFilter }}
           >
-            {playerMode === 'remotion' && selectedClip && video ? (
+            {playerMode === 'youtube' && sourceYouTubeId && selectedClip ? (
+              <iframe
+                key={`${sourceYouTubeId}-${selectedClip.id}`}
+                src={`https://www.youtube.com/embed/${sourceYouTubeId}?start=${Math.max(0, Math.floor(selectedClip.start_time || 0))}&end=${Math.max(15, Math.ceil((selectedClip.start_time || 0) + (selectedClip.duration || 15)))}&autoplay=1&rel=0`}
+                title={selectedClip.title}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className="w-full h-full border-0"
+              />
+            ) : playerMode === 'remotion' && selectedClip && video ? (
               <RemotionShortPlayer
                 clip={selectedClip}
                 video={video}
