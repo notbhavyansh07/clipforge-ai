@@ -92,11 +92,8 @@ export default function ClipEditorPage() {
     return m ? m[1] : null;
   }, [video?.source_url, video?.creator_url]);
 
-  useEffect(() => {
-    if (sourceYouTubeId && video?.id?.startsWith('vid-17')) {
-      setPlayerMode('youtube');
-    }
-  }, [sourceYouTubeId, video?.id]);
+  const [reelPrompt, setReelPrompt] = useState('');
+  const [promptFeedback, setPromptFeedback] = useState<string | null>(null);
 
   // Editable clip metadata
   const [clipTitle, setClipTitle] = useState('');
@@ -957,6 +954,89 @@ export default function ClipEditorPage() {
                     {selectedClip.virality_score} / 100 Virality Index
                   </span>
                 </div>
+              )}
+            </div>
+
+            {/* AI Prompt-to-Reel Cloud Director */}
+            <div className="p-3.5 rounded-2xl bg-gradient-to-br from-purple-950/60 via-[#151726] to-indigo-950/50 border border-purple-500/35 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>AI Prompt-to-Reel Cloud Editor</span>
+                </span>
+                <span className="text-[10px] font-mono text-emerald-300 bg-emerald-950/70 px-2 py-0.5 rounded border border-emerald-700/50">
+                  SHORT CUT MODE
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={reelPrompt}
+                  onChange={(e) => setReelPrompt(e.target.value)}
+                  placeholder="Describe your Reel style (e.g. fast neon captions, punch zoom, 1.2x hype)..."
+                  className="flex-1 bg-black/50 border border-white/10 focus:border-purple-400 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const p = reelPrompt.toLowerCase();
+                    const nextCaption = p.includes('neon') || p.includes('cyber') || p.includes('phonk')
+                      ? 'neon_cyber'
+                      : p.includes('clean') || p.includes('minimal') || p.includes('story')
+                      ? 'minimal_clean'
+                      : 'karaoke_bold';
+                    const nextColor = p.includes('neon') || p.includes('cyber')
+                      ? 'cyber_neon'
+                      : p.includes('cinema') || p.includes('dark')
+                      ? 'cinema_hdr'
+                      : 'viral_vibrant';
+                    const nextSpeed = p.includes('fast') || p.includes('hype') || p.includes('phonk') ? 1.2 : p.includes('slow') ? 0.9 : 1.05;
+                    const nextSplit = !p.includes('full') && !p.includes('single');
+                    setRenderOptions((prev) => ({
+                      ...prev,
+                      caption_preset: nextCaption as any,
+                      color_preset: nextColor as any,
+                      enable_punch_in_zoom: !p.includes('static'),
+                      enable_animated_captions: true,
+                      enable_retention_bar: true,
+                      split_screen: nextSplit,
+                      framing_mode: nextSplit ? 'split_facecam' : 'fill_player_track',
+                    }));
+                    setPlaybackRate(nextSpeed);
+                    setPlayerMode('remotion');
+                    if (selectedClip) {
+                      const updatedHook = reelPrompt.trim()
+                        ? `🔥 ${clipHook.replace(/^🔥\s*/, '') || selectedClip.title}`
+                        : clipHook;
+                      setClipHook(updatedHook);
+                      await api.updateClip(selectedClip.id, { title: clipTitle, hook_text: updatedHook }).catch(() => {});
+                    }
+                    setPromptFeedback(`Applied ${nextCaption.replace('_', ' ')} • ${nextSpeed}x pacing • 9:16 Reel cut`);
+                    setTimeout(() => setPromptFeedback(null), 3500);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-95 text-xs font-bold text-white shrink-0"
+                >
+                  Generate Reel
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: '🔥 Hormozi Viral', prompt: 'fast viral karaoke bold zoom' },
+                  { label: '⚡ Neon Phonk Cut', prompt: 'fast neon cyber phonk zoom' },
+                  { label: '🎬 Clean Story', prompt: 'clean minimal cinema story full' },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setReelPrompt(preset.prompt)}
+                    className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[10px] font-semibold text-gray-200 transition"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+              {promptFeedback && (
+                <p className="text-[10px] font-mono text-emerald-300">✓ {promptFeedback}</p>
               )}
             </div>
 

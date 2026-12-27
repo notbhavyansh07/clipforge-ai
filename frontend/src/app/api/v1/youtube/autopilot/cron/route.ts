@@ -163,7 +163,8 @@ export async function GET(request: Request) {
     }
 
     const dedupeKey = `${todayKey}-slot-${slotNumber}`;
-    if (uploadedToday.has(dedupeKey) && !forcedSlot) {
+    // Only skip via in-memory set when forcedSlot is not set AND we have already uploaded at least slotNumber times
+    if (uploadedToday.has(`${todayKey}-slot-${slotNumber}-done`) && !forcedSlot) {
       return NextResponse.json({
         success: true,
         skipped: true,
@@ -236,7 +237,7 @@ export async function GET(request: Request) {
         return pubKey === todayKey;
       }).length;
       if (publishedTodayCount >= slotNumber) {
-        uploadedToday.add(dedupeKey);
+        uploadedToday.add(`${todayKey}-slot-${slotNumber}-done`);
         return NextResponse.json({
           success: true,
           skipped: true,
