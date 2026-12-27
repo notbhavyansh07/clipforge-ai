@@ -979,40 +979,53 @@ export default function ClipEditorPage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    const p = reelPrompt.toLowerCase();
-                    const nextCaption = p.includes('neon') || p.includes('cyber') || p.includes('phonk')
-                      ? 'neon_cyber'
-                      : p.includes('clean') || p.includes('minimal') || p.includes('story')
-                      ? 'minimal_clean'
-                      : 'karaoke_bold';
-                    const nextColor = p.includes('neon') || p.includes('cyber')
-                      ? 'cyber_neon'
-                      : p.includes('cinema') || p.includes('dark')
-                      ? 'cinema_hdr'
-                      : 'viral_vibrant';
-                    const nextSpeed = p.includes('fast') || p.includes('hype') || p.includes('phonk') ? 1.2 : p.includes('slow') ? 0.9 : 1.05;
-                    const nextSplit = !p.includes('full') && !p.includes('single');
+                    if (!reelPrompt.trim()) return;
+                    let plan: any = null;
+                    try {
+                      const res = await fetch('/api/v1/ai/reel-director', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          prompt: reelPrompt,
+                          title: clipTitle || selectedClip?.title || '',
+                          hook_text: clipHook || selectedClip?.hook_text || '',
+                        }),
+                      });
+                      if (res.ok) {
+                        const data = await res.json();
+                        plan = data?.plan || null;
+                      }
+                    } catch {}
+
+                    const nextCaption = plan?.caption_preset || 'karaoke_bold';
+                    const nextColor = plan?.color_preset || 'viral_vibrant';
+                    const nextSpeed = Number(plan?.playback_rate || 1.1);
+                    const nextFraming = plan?.framing_mode || 'split_facecam';
+                    const nextSplit = nextFraming === 'split_facecam';
+                    const nextTitle = plan?.title || clipTitle;
+                    const nextHook = plan?.hook_text || clipHook;
+
                     setRenderOptions((prev) => ({
                       ...prev,
-                      caption_preset: nextCaption as any,
-                      color_preset: nextColor as any,
-                      enable_punch_in_zoom: !p.includes('static'),
+                      caption_preset: nextCaption,
+                      color_preset: nextColor,
+                      enable_punch_in_zoom: plan?.enable_punch_in_zoom ?? true,
                       enable_animated_captions: true,
                       enable_retention_bar: true,
                       split_screen: nextSplit,
-                      framing_mode: nextSplit ? 'split_facecam' : 'fill_player_track',
+                      framing_mode: nextFraming,
                     }));
                     setPlaybackRate(nextSpeed);
+                    setClipTitle(nextTitle);
+                    setClipHook(nextHook);
                     setPlayerMode('remotion');
                     if (selectedClip) {
-                      const updatedHook = reelPrompt.trim()
-                        ? `🔥 ${clipHook.replace(/^🔥\s*/, '') || selectedClip.title}`
-                        : clipHook;
-                      setClipHook(updatedHook);
-                      await api.updateClip(selectedClip.id, { title: clipTitle, hook_text: updatedHook }).catch(() => {});
+                      await api.updateClip(selectedClip.id, { title: nextTitle, hook_text: nextHook }).catch(() => {});
                     }
-                    setPromptFeedback(`Applied ${nextCaption.replace('_', ' ')} • ${nextSpeed}x pacing • 9:16 Reel cut`);
-                    setTimeout(() => setPromptFeedback(null), 3500);
+                    setPromptFeedback(
+                      `Applied ${String(nextCaption).replace('_', ' ')} • ${nextSpeed}x • ${plan?.agent_pipeline || 'AI Director'}`
+                    );
+                    setTimeout(() => setPromptFeedback(null), 4000);
                   }}
                   className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-95 text-xs font-bold text-white shrink-0"
                 >
