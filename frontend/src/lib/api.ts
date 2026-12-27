@@ -988,36 +988,27 @@ export const api = {
     };
 
     const { todayClip: todayCarry, tomorrowClip: tomorrowCarry } = pickTodayAndTomorrow([
-      'clip-inc-10-graphics',
-      'clip-inc-08-ai',
-      'clip-inc-07-shootout',
-      'clip-inc-06-freakout',
-      'clip-inc-11-stunt',
-      'clip-inc-02-chase',
+      'stickman-cliff-story',
       'clip-inc-09-heist',
-      'clip-tomorrow-carry-heist',
+      'clip-inc-03-nitro',
+      'clip-inc-01-chase',
+      'clip-local-01',
     ]);
 
     const { todayClip: todaySpeed, tomorrowClip: tomorrowSpeed } = pickTodayAndTomorrow([
-      'clip-speed-robotdog',
-      'clip-speed-08-deskslam',
       'clip-speed-07-shock',
-      'clip-speed-05-jumpscare',
-      'clip-tomorrow-speed-ronaldo',
-      'clip-speed-02-drift',
-      'clip-speed-04-rage',
-      'clip-speed-01-crash',
+      'clip-speed-03-barrier',
+      'clip-inc-04-ai',
+      'clip-local-02',
     ]);
 
     const { todayClip: todayTrend, tomorrowClip: tomorrowTrend } = pickTodayAndTomorrow([
-      'clip-trend-mrbeast-squid',
       'clip-trend-01-mrbeast',
-      'clip-tomorrow-trend-yacht',
       'clip-trend-02-crowd',
       'clip-trend-03-supercar',
-      'clip-inc-03-nitro',
       'clip-inc-05-map',
-      'clip-inc-01-reveal',
+      'clip-inc-02-crash',
+      'clip-local-03',
       ...digestClips.map((c) => c.id),
     ]);
 
