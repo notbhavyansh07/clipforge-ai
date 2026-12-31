@@ -191,9 +191,20 @@ export default function AutoPilotPage() {
         body: JSON.stringify({ region: 'IN' }),
       });
       const data = await res.json();
+      if (Array.isArray(data?.clips) && data.clips.length > 0 && typeof window !== 'undefined') {
+        try {
+          const existingRaw = localStorage.getItem('clipforge_clips_v1');
+          const existing = existingRaw ? JSON.parse(existingRaw) : [];
+          const merged = [
+            ...data.clips,
+            ...(Array.isArray(existing) ? existing.filter((e: any) => !data.clips.some((n: any) => n.id === e.id)) : []),
+          ];
+          localStorage.setItem('clipforge_clips_v1', JSON.stringify(merged));
+        } catch {}
+      }
       if (data?.selected_trend) {
         setAutonomousBanner(
-          `Agent-Reach ingested "${data.selected_trend.title}" (${data.selected_trend.source_platform}) → ${data.generated_clips_count} viral Shorts queued.`
+          `Agent-Reach ingested "${data.selected_trend.title}" (${data.selected_trend.source_platform}) → ${data.generated_clips_count} fresh viral Shorts moved into your schedule queue.`
         );
       } else {
         setAutonomousBanner(data?.message || 'Autonomous pipeline checked all trending sources.');

@@ -1103,7 +1103,14 @@ export const api = {
       };
     };
     if (Array.isArray(backendSchedule?.slots) && backendSchedule.slots.length) {
-      slots = backendSchedule.slots.map(normalizeBackendSlot);
+      const normalizedBackend = backendSchedule.slots.map(normalizeBackendSlot);
+      slots = slots.map((freshSlot, idx) => {
+        const bSlot = normalizedBackend[idx];
+        if (bSlot?.clip && !isAlreadyOnChannel(bSlot.clip)) {
+          return bSlot;
+        }
+        return freshSlot;
+      });
     }
 
     let tomorrow_slots = [
