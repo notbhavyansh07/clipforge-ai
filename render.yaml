@@ -28,7 +28,7 @@ services:
       - key: PORT
         value: 10000
       - key: NEXT_PUBLIC_API_URL
-        value: https://clipforge-backend.onrender.com
+        value: https://clipforge-backend-n8ot.onrender.com
       - key: NEXT_PUBLIC_APP_URL
         value: https://clipforge-frontend-04i1.onrender.com
       - key: GOOGLE_CLIENT_ID

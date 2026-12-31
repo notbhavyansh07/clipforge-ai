@@ -39,6 +39,13 @@ def get_default_ffmpeg():
     except Exception:
         return "ffmpeg"
 
+def get_default_fernet_key() -> bytes:
+    raw = os.getenv("FERNET_KEY", "").strip()
+    if raw:
+        return base64.urlsafe_b64decode(raw.encode("utf-8").ljust(32, b"=")[:32])
+    return Fernet.generate_key()
+
+
 class Settings(BaseConfig):
     PROJECT_NAME: str = "ClipForge AI"
     VERSION: str = "1.0.0"
@@ -87,11 +94,7 @@ class Settings(BaseConfig):
     
     # Fernet key for encrypted refresh token storage
     # Generate at runtime if not set (only once per process)
-    _fernet_key_env = os.getenv("FERNET_KEY")
-    if _fernet_key_env:
-        FERNET_KEY = base64.urlsafe_b64decode(_fernet_key_env.ljust(32, b"=")[:32])
-    else:
-        FERNET_KEY = Fernet.generate_key()
+    FERNET_KEY: bytes = get_default_fernet_key()
 
     # Optional object storage (Cloudflare R2 / S3 / Supabase-compatible)
     S3_ENDPOINT_URL: str = os.getenv("S3_ENDPOINT_URL", "")
