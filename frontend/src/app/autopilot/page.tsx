@@ -247,9 +247,9 @@ export default function AutoPilotPage() {
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl md:text-2xl font-black text-white tracking-tight flex items-center gap-2">
+              <h1 className="text-xl md:text-2xl font-black text-white tracking-tight flex items-center gap-2 flex-wrap">
                 <span>Scheduled Auto-Pilot</span>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-800 flex items-center gap-1.5">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-800 flex items-center gap-1.5 whitespace-nowrap shrink-0">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   3 SHORTS / DAY
                 </span>

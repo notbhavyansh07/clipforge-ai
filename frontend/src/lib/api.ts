@@ -870,7 +870,7 @@ export const api = {
 
   async getAutopilotStatus(_autoExecuteDue: boolean = false): Promise<any> {
     const allClips = getStoredClips();
-    const [ytStatus, channelData, digestResponse, scheduleResponse] = await Promise.all([
+    const [ytStatus, channelData, digestResponse, scheduleResponse, trendsResponse] = await Promise.all([
       this.getYouTubeStatus(),
       fetch(`${BASE_URL}/youtube/channel-videos`, { signal: AbortSignal.timeout(3500) })
         .then((r) => (r.ok ? r.json() : null))
@@ -879,6 +879,9 @@ export const api = {
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
       fetch(`${BASE_URL}/youtube/autopilot/schedule`, { signal: AbortSignal.timeout(4500), cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch(`${BASE_URL}/trends/discover?region=IN`, { signal: AbortSignal.timeout(6000), cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
     ]);
@@ -925,8 +928,29 @@ export const api = {
       tags: ['#Shorts', '#Viral'],
     }));
 
+    const agentReachClips: Clip[] = (trendsResponse?.videos || [])
+      .filter((v: any) => Boolean(v?.youtube_id && v?.title))
+      .map((v: any) => ({
+        id: `trend-${v.youtube_id}`,
+        video_id: `yt-${v.youtube_id}`,
+        title: v.title,
+        hook_text: `🔥 ${v.opportunity_tier || 'VIRAL RADAR'}: ${String(v.title).slice(0, 44)}`,
+        description: `Auto-synced from ${v.channel || 'Trending Radar'} (${Math.round(v.views_per_hour || 0).toLocaleString()} views/hr).`,
+        start_time: 0,
+        end_time: 22,
+        duration: 22,
+        virality_score: Math.min(99, Math.max(82, Math.round((v.breakout_multiplier || 5) * 3 + 74))),
+        virality_reason: `${v.opportunity_tier || 'TRENDING'} • ${Math.round(v.views_per_hour || 0).toLocaleString()} views/hr (${v.source_platform || 'Agent-Reach'})`,
+        status: 'ready',
+        output_path: v.url,
+        thumbnail_path: v.thumbnail || `https://i.ytimg.com/vi/${v.youtube_id}/hqdefault.jpg`,
+        location: v.channel || 'Viral Radar',
+        tags: ['#Shorts', '#Viral', '#Trending'],
+      }));
+
     const findClipById = (id: string) =>
       digestClips.find((c) => c.id === id) ||
+      agentReachClips.find((c) => c.id === id) ||
       allClips.find((c) => c.id === id) ||
       INITIAL_CLIPS.find((c) => c.id === id) ||
       null;
@@ -964,11 +988,11 @@ export const api = {
       // Filter out clips already uploaded on channel OR marked published locally
       let fresh = resolved.filter((c) => c.status !== 'published' && !isAlreadyOnChannel(c));
       if (fresh.length === 0) {
-        fresh = [...allClips, ...INITIAL_CLIPS].filter(
+        fresh = [...digestClips, ...agentReachClips, ...allClips, ...INITIAL_CLIPS].filter(
           (c) => !isTakenAcrossSlots(c) && c.status !== 'published' && !isAlreadyOnChannel(c)
         );
       }
-      const todayClip = fresh[0] || resolved[0] || null;
+      const todayClip = fresh[0] || null;
       markUsedAcrossSlots(todayClip);
 
       const todayNorm = normalizeTitle(todayClip?.title || '');
@@ -980,9 +1004,7 @@ export const api = {
         (!todayNorm || normalizeTitle(c.title || '') !== todayNorm);
       const tomorrowClip =
         fresh.find(isDistinctFromToday) ||
-        resolved.find(isDistinctFromToday) ||
-        resolved[1] ||
-        todayClip;
+        null;
       markUsedAcrossSlots(tomorrowClip);
       return { todayClip, tomorrowClip };
     };
@@ -1018,8 +1040,8 @@ export const api = {
         target_time_label: '1:30 PM IST (Lunch Break Surge)',
         target_date: todayISO,
         target_time_ist: '13:30:00',
-        creator_name: 'CarryisLive',
-        video_id: 'a5d7460f-90e1-4e4e-9051-210d35430446',
+        creator_name: todayCarry?.location || 'Viral Radar',
+        video_id: todayCarry?.video_id || 'a5d7460f-90e1-4e4e-9051-210d35430446',
         clip: todayCarry,
         status: (todayCarry?.status as any) || 'scheduled',
         peak_strategy: todayCarry?.virality_reason || todayCarry?.description || 'High-energy Indian gaming lunch crowd with explosive retention',
@@ -1031,8 +1053,8 @@ export const api = {
         target_time_label: '6:00 PM IST (Global Golden Hour)',
         target_date: todayISO,
         target_time_ist: '18:00:00',
-        creator_name: 'IShowSpeed',
-        video_id: 'vid-speed-gta-crash',
+        creator_name: todaySpeed?.location || 'Viral Radar',
+        video_id: todaySpeed?.video_id || 'vid-speed-gta-crash',
         clip: todaySpeed,
         status: (todaySpeed?.status as any) || 'scheduled',
         peak_strategy: todaySpeed?.virality_reason || todaySpeed?.description || 'Top global viral streaming moment with explosive retention',
@@ -1044,8 +1066,8 @@ export const api = {
         target_time_label: '9:30 PM IST (Late Night Global Viral Binge)',
         target_date: todayISO,
         target_time_ist: '21:30:00',
-        creator_name: 'MrBeast (Internet Viral Radar)',
-        video_id: 'vid-trending-daily-viral',
+        creator_name: todayTrend?.location || 'Agent-Reach Radar',
+        video_id: todayTrend?.video_id || 'vid-trending-daily-viral',
         clip: todayTrend,
         status: (todayTrend?.status as any) || 'scheduled',
         peak_strategy: todayTrend?.virality_reason || todayTrend?.description || 'Top viral internet phenomenon with maximum global retention hold',
