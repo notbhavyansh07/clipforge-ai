@@ -3,6 +3,7 @@ import { INITIAL_CLIPS } from '@/lib/seedData';
 import { getRecentChannelVideos, findMatchingChannelVideo } from '@/lib/youtubeDedup';
 import { backendBaseUrl } from '@/lib/pipelineStore';
 import { notifyTelegram } from '@/lib/telegramNotifier';
+import { POST as runAutonomousPipeline } from '@/app/api/v1/autopilot/autonomous/route';
 import fs from 'fs';
 import path from 'path';
 
@@ -295,12 +296,13 @@ export async function GET(request: Request) {
     if (!foundFresh) {
       let autonomousResult: any = null;
       try {
-        const autoRes = await fetch(`${url.origin}/api/v1/autopilot/autonomous`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ region: 'IN' }),
-          signal: AbortSignal.timeout(25000),
-        });
+        const autoRes = await runAutonomousPipeline(
+          new Request('http://localhost/api/v1/autopilot/autonomous', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ region: 'IN' }),
+          })
+        );
         if (autoRes.ok) {
           autonomousResult = await autoRes.json().catch(() => null);
         }

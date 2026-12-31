@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { backendBaseUrl } from '@/lib/pipelineStore';
 import { getRecentChannelVideos, findMatchingChannelVideo } from '@/lib/youtubeDedup';
+import { GET as discoverTrends } from '@/app/api/v1/trends/discover/route';
+import { POST as ingestUrl } from '@/app/api/v1/videos/ingest/url/route';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,15 +32,13 @@ async function getAccessToken(): Promise<string | null> {
 
 export async function POST(request: Request) {
   try {
-    const origin = new URL(request.url).origin;
     const body = await request.json().catch(() => ({}));
     const region = body?.region || 'IN';
 
-    // 1. Discover latest trends via Agent-Reach multi-source engine
-    const trendRes = await fetch(`${origin}/api/v1/trends/discover?region=${encodeURIComponent(region)}`, {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(12000),
-    });
+    // 1. Discover latest trends via Agent-Reach multi-source engine (direct in-process call)
+    const trendRes = await discoverTrends(
+      new Request(`http://localhost/api/v1/trends/discover?region=${encodeURIComponent(region)}`)
+    );
     const trendData = trendRes.ok ? await trendRes.json() : { videos: [], trending_topics: [], sources_active: {} };
     const candidates: any[] = Array.isArray(trendData?.videos) ? trendData.videos : [];
 
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
       });
     }
 
-    // 3. Auto-Ingest into Next.js workspace AND attempt Python backend yt-dlp + ffmpeg slicing
+    // 3. Auto-Ingest into Next.js workspace (in-process) AND attempt Python backend yt-dlp + ffmpeg slicing
     const ingestPayload = {
       url: freshCandidate.url,
       creator_name: freshCandidate.channel || 'Trending Creator',
@@ -71,12 +71,13 @@ export async function POST(request: Request) {
     };
 
     const [frontendIngestRes, backendIngestRes] = await Promise.all([
-      fetch(`${origin}/api/v1/videos/ingest/url`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ingestPayload),
-        signal: AbortSignal.timeout(10000),
-      }).catch(() => null),
+      ingestUrl(
+        new Request('http://localhost/api/v1/videos/ingest/url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(ingestPayload),
+        })
+      ).catch(() => null),
       fetch(`${backendBaseUrl()}/api/v1/videos/ingest/url`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
