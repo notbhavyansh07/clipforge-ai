@@ -42,6 +42,9 @@ export default function AutoPilotPage() {
   const [oauthBanner, setOauthBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [authorizingYT, setAuthorizingYT] = useState(false);
   const [agentLoop, setAgentLoop] = useState<any | null>(null);
+  const [runningAutonomous, setRunningAutonomous] = useState(false);
+  const [cleaningDupes, setCleaningDupes] = useState(false);
+  const [autonomousBanner, setAutonomousBanner] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -179,6 +182,57 @@ export default function AutoPilotPage() {
     }
   };
 
+  const handleRunAutonomousPipeline = async () => {
+    try {
+      setRunningAutonomous(true);
+      const res = await fetch('/api/v1/autopilot/autonomous', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ region: 'IN' }),
+      });
+      const data = await res.json();
+      if (data?.selected_trend) {
+        setAutonomousBanner(
+          `Agent-Reach ingested "${data.selected_trend.title}" (${data.selected_trend.source_platform}) → ${data.generated_clips_count} viral Shorts queued.`
+        );
+      } else {
+        setAutonomousBanner(data?.message || 'Autonomous pipeline checked all trending sources.');
+      }
+      await loadStatus(true);
+    } catch (e: any) {
+      setAutonomousBanner(`Autonomous pipeline error: ${e.message}`);
+    } finally {
+      setRunningAutonomous(false);
+    }
+  };
+
+  const handleCleanLowViewDuplicates = async () => {
+    try {
+      setCleaningDupes(true);
+      const auditRes = await fetch('/api/v1/youtube/cleanup-duplicates');
+      const audit = await auditRes.json();
+      const dupeCount = Array.isArray(audit?.duplicate_ids) ? audit.duplicate_ids.length : 0;
+      if (dupeCount === 0) {
+        setAutonomousBanner(`Channel @salviashu02 audited (${audit?.count || 0} videos): 0 low-view duplicates found.`);
+        return;
+      }
+      const delRes = await fetch('/api/v1/youtube/cleanup-duplicates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true, video_ids: audit.duplicate_ids }),
+      });
+      const delData = await delRes.json();
+      setAutonomousBanner(
+        `Cleaned ${delData?.deleted_count || 0} low/zero-view duplicate(s) on @salviashu02 while keeping all higher-reach copies.`
+      );
+      await loadStatus(true);
+    } catch (e: any) {
+      setAutonomousBanner(`Duplicate cleanup error: ${e.message}`);
+    } finally {
+      setCleaningDupes(false);
+    }
+  };
+
   return (
     <div className="space-y-8 pb-20">
       {/* 1. Header Navigation */}
@@ -226,6 +280,26 @@ export default function AutoPilotPage() {
           )}
 
           <button
+            onClick={handleRunAutonomousPipeline}
+            disabled={runningAutonomous}
+            className="px-3.5 py-2.5 rounded-xl text-xs font-mono font-bold bg-gradient-to-r from-cyan-600/90 to-purple-600/90 hover:from-cyan-500 hover:to-purple-500 text-white border border-cyan-400/40 transition flex items-center gap-2 shadow-lg shadow-cyan-950/30"
+            title="Auto-discover trending videos via Agent-Reach, ingest, slice viral clips, and queue"
+          >
+            {runningAutonomous ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Radio className="w-3.5 h-3.5" />}
+            <span>{runningAutonomous ? 'Auto-Ingesting...' : 'Agent-Reach Auto-Clip'}</span>
+          </button>
+
+          <button
+            onClick={handleCleanLowViewDuplicates}
+            disabled={cleaningDupes}
+            className="px-3.5 py-2.5 rounded-xl text-xs font-mono font-bold bg-[#151726] hover:bg-[#1e2136] text-amber-300 border border-amber-500/40 hover:border-amber-400 transition flex items-center gap-2 shadow-sm"
+            title="Audit @salviashu02 and remove 0/low-view duplicates while keeping high-reach videos"
+          >
+            {cleaningDupes ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />}
+            <span>{cleaningDupes ? 'Cleaning Dupes...' : 'Clean 0-View Dupes'}</span>
+          </button>
+
+          <button
             onClick={() => setIsAIHarnessOpen(true)}
             className="px-3.5 py-2.5 rounded-xl text-xs font-mono font-bold bg-[#151726] hover:bg-[#1e2136] text-purple-300 border border-purple-500/40 hover:border-purple-400 transition flex items-center gap-2 shadow-sm"
             title="Switch Free AI Model Gateway (Gemini, DeepSeek, Ollama, Claude)"
@@ -245,6 +319,15 @@ export default function AutoPilotPage() {
           </button>
         </div>
       </div>
+
+      {autonomousBanner && (
+        <div className="rounded-2xl border border-cyan-500/30 bg-cyan-950/30 px-4 py-3 text-xs font-mono text-cyan-200 flex items-center justify-between gap-3">
+          <span>{autonomousBanner}</span>
+          <button onClick={() => setAutonomousBanner(null)} className="text-cyan-400 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {oauthBanner && (
         <div

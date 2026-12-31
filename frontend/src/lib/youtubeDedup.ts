@@ -33,26 +33,35 @@ export async function getRecentChannelVideos(accessToken: string): Promise<Chann
     const uploadsPlaylistId = chanData?.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
     if (!uploadsPlaylistId) return [];
 
-    const listRes = await fetch(
-      `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&playlistId=${encodeURIComponent(
-        uploadsPlaylistId
-      )}&maxResults=25`,
-      {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        signal: AbortSignal.timeout(6000),
+    const collected: ChannelVideoItem[] = [];
+    let pageToken: string | undefined = undefined;
+    for (let page = 0; page < 4; page++) {
+      const pageParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+      const listRes = await fetch(
+        `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&playlistId=${encodeURIComponent(
+          uploadsPlaylistId
+        )}&maxResults=50${pageParam}`,
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(6000),
+        }
+      );
+      if (!listRes.ok) break;
+      const listData = await listRes.json();
+      const items = Array.isArray(listData?.items) ? listData.items : [];
+      for (const item of items) {
+        const videoId = item?.snippet?.resourceId?.videoId || '';
+        const title = item?.snippet?.title || '';
+        const publishedAt = item?.snippet?.publishedAt || '';
+        if (videoId && title) {
+          collected.push({ videoId, title, publishedAt });
+        }
       }
-    );
-    if (!listRes.ok) return [];
-    const listData = await listRes.json();
-    const items = Array.isArray(listData?.items) ? listData.items : [];
+      pageToken = listData?.nextPageToken;
+      if (!pageToken) break;
+    }
 
-    return items
-      .map((item: any) => ({
-        videoId: item?.snippet?.resourceId?.videoId || '',
-        title: item?.snippet?.title || '',
-        publishedAt: item?.snippet?.publishedAt || '',
-      }))
-      .filter((v: ChannelVideoItem) => Boolean(v.videoId && v.title));
+    return collected;
   } catch {
     return [];
   }

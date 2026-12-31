@@ -72,6 +72,98 @@ async function fetchPublicYouTubeRss(): Promise<any[]> {
   return results.flat();
 }
 
+function decodeXmlEntities(text: string): string {
+  return text
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+}
+
+async function fetchGoogleTrendsRss(region: string): Promise<Array<{ topic: string; traffic: string; source: string }>> {
+  try {
+    const res = await fetch(`https://trends.google.com/trending/rss?geo=${encodeURIComponent(region)}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return [];
+    const xml = await res.text();
+    const items = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
+    return items.slice(0, 10).map((item) => {
+      const titleMatch = item.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/);
+      const trafficMatch = item.match(/<ht:approx_traffic>([^<]+)<\/ht:approx_traffic>/);
+      return {
+        topic: decodeXmlEntities((titleMatch?.[1] || '').trim()),
+        traffic: (trafficMatch?.[1] || 'Trending').trim(),
+        source: 'google_trends_rss',
+      };
+    }).filter((t) => Boolean(t.topic));
+  } catch {
+    return [];
+  }
+}
+
+function extractYouTubeIdFromUrl(url: string): string | null {
+  const m = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/);
+  return m?.[1] || null;
+}
+
+async function fetchRedditViralVideos(): Promise<any[]> {
+  try {
+    const res = await fetch(
+      'https://www.reddit.com/r/LivestreamFail+Damnthatsinteresting+nextfuckinglevel+videos/hot.json?limit=25',
+      {
+        headers: { 'User-Agent': 'ClipForge-AgentReach/1.0' },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(4500),
+      }
+    );
+    if (!res.ok) return [];
+    const json = await res.json();
+    const children = json?.data?.children || [];
+    const out: any[] = [];
+    for (const entry of children) {
+      const d = entry?.data;
+      if (!d) continue;
+      const targetUrl = String(d.url_overridden_by_dest || d.url || '');
+      const ytId = extractYouTubeIdFromUrl(targetUrl);
+      if (!ytId) continue;
+      const ups = Number(d.ups || 500);
+      const comments = Number(d.num_comments || 40);
+      const createdMs = Number(d.created_utc || Date.now() / 1000) * 1000;
+      const hours = Math.max((Date.now() - createdMs) / 3600000, 0.5);
+      const views = Math.max(ups * 45, 50000);
+      const views_per_hour = views / hours;
+      const breakout_multiplier = Number(Math.min(25, Math.max(1.8, ups / 300)).toFixed(2));
+      out.push({
+        youtube_id: ytId,
+        url: `https://www.youtube.com/watch?v=${ytId}`,
+        title: String(d.title || 'Reddit Viral Clip'),
+        channel: `r/${d.subreddit || 'viral'} (${d.author || 'creator'})`,
+        thumbnail: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
+        views,
+        likes: ups,
+        comments,
+        published_at: new Date(createdMs).toISOString(),
+        views_per_hour,
+        engagement_ratio: Number(Math.min(0.15, (ups + comments) / Math.max(views, 1)).toFixed(4)),
+        comment_burst: Math.round(comments / hours),
+        breakout_multiplier,
+        freshness_score: Number(Math.max(10, 100 - hours * 0.5).toFixed(1)),
+        opportunity_tier: breakout_multiplier >= 5 ? 'MEGA OUTLIER (5x+)' : breakout_multiplier >= 2.5 ? 'BREAKOUT (2.5x+)' : 'TRENDING',
+        virality_score: views_per_hour * 0.45 + ups * 12,
+        duration_seconds: 300,
+        is_short: String(d.title || '').toLowerCase().includes('#shorts'),
+        source_platform: 'reddit_viral',
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 async function getAccessToken(): Promise<string | null> {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -187,6 +279,7 @@ export async function GET(request: Request) {
     const region = url.searchParams.get('region') || 'IN';
     const token = await getAccessToken();
     const collected: any[] = [];
+    let youtubeApiActive = false;
 
     if (token) {
       const jobs: Promise<any[]>[] = [];
@@ -196,26 +289,41 @@ export async function GET(request: Request) {
       for (const q of RADAR) jobs.push(fetchRadar(token, q).catch(() => []));
       const batches = await Promise.all(jobs);
       batches.forEach((b) => collected.push(...b));
+      youtubeApiActive = collected.length > 0;
     }
 
-    if (collected.length === 0) {
-      const rssVideos = await fetchPublicYouTubeRss();
-      collected.push(...rssVideos);
-    }
+    const [rssVideos, redditVideos, trendingTopics] = await Promise.all([
+      collected.length < 12 ? fetchPublicYouTubeRss() : Promise.resolve([]),
+      fetchRedditViralVideos(),
+      fetchGoogleTrendsRss(region),
+    ]);
+
+    collected.push(...rssVideos, ...redditVideos);
 
     const unique = new Map<string, any>();
     for (const video of collected) {
       if (!video?.youtube_id || video.is_short) continue;
-      unique.set(video.youtube_id, video);
+      if (!unique.has(video.youtube_id)) {
+        unique.set(video.youtube_id, video);
+      }
     }
     const videos = Array.from(unique.values()).sort((a, b) => b.virality_score - a.virality_score).slice(0, 24);
+
+    const sources_active = {
+      youtube_api: youtubeApiActive,
+      youtube_rss: rssVideos.length > 0,
+      reddit_viral: redditVideos.length > 0,
+      google_trends_rss: trendingTopics.length > 0,
+    };
 
     if (videos.length > 0) {
       return NextResponse.json({
         success: true,
-        source: 'youtube_trending_api',
+        source: youtubeApiActive ? 'agent_reach_hybrid' : 'agent_reach_zero_fee',
         region,
         count: videos.length,
+        sources_active,
+        trending_topics: trendingTopics,
         videos,
       });
     }
@@ -225,6 +333,8 @@ export async function GET(request: Request) {
       source: 'curated_viral_radar',
       region,
       count: 0,
+      sources_active,
+      trending_topics: trendingTopics,
       videos: [],
       message: 'Connect YouTube API credentials to fill the live 15–20 video trending queue.',
     });

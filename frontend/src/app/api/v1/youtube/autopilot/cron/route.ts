@@ -172,7 +172,37 @@ export async function GET(request: Request) {
       });
     }
 
-    // 1. Try Python backend worker if awake and holding a newly rendered trending clip
+    // 1. Authenticate & fetch full channel upload history FIRST so ZERO duplicates ever slip through
+    let accessToken: string | null = null;
+    let recentOnChannel: Awaited<ReturnType<typeof getRecentChannelVideos>> = [];
+    let youtubeError: string | null = null;
+
+    try {
+      accessToken = await getAccessToken();
+      recentOnChannel = await getRecentChannelVideos(accessToken);
+    } catch (ytAuthErr: any) {
+      youtubeError = ytAuthErr?.message || 'YouTube OAuth token unavailable';
+    }
+
+    // Channel-level IST day deduplication (survives Render cold starts / restarts)
+    if (accessToken && !forcedSlot) {
+      const publishedTodayCount = recentOnChannel.filter((v) => {
+        if (!v.publishedAt) return false;
+        const pubIst = getISTDate(new Date(v.publishedAt));
+        const pubKey = `${pubIst.getUTCFullYear()}-${String(pubIst.getUTCMonth() + 1).padStart(2, '0')}-${String(pubIst.getUTCDate()).padStart(2, '0')}`;
+        return pubKey === todayKey;
+      }).length;
+      if (publishedTodayCount >= slotNumber) {
+        uploadedToday.add(`${todayKey}-slot-${slotNumber}-done`);
+        return NextResponse.json({
+          success: true,
+          skipped: true,
+          reason: `Already uploaded ${publishedTodayCount} Short(s) today (${todayKey} IST) on @salviashu02 for Slot #${slotNumber}.`,
+        });
+      }
+    }
+
+    // 2. Try Python backend worker if awake and holding a FRESH (non-duplicate) rendered trending clip
     try {
       const baseUrl = backendBaseUrl();
       const schedRes = await fetch(`${baseUrl}/api/v1/youtube/autopilot/schedule`, {
@@ -182,7 +212,10 @@ export async function GET(request: Request) {
       if (schedRes.ok) {
         const schedule = await schedRes.json();
         const selected = (schedule?.slots || []).find((s: any) => Number(s.slot_number) === slotNumber);
-        if (selected?.clip && selected.status !== 'published' && !selected.uploaded_youtube_id) {
+        const alreadyOnChannel = selected?.clip?.title
+          ? Boolean(findMatchingChannelVideo(recentOnChannel, selected.clip.title))
+          : false;
+        if (selected?.clip && selected.status !== 'published' && !selected.uploaded_youtube_id && !alreadyOnChannel) {
           const pubRes = await fetch(`${baseUrl}/api/v1/youtube/upload`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -215,36 +248,6 @@ export async function GET(request: Request) {
         }
       }
     } catch {}
-
-    // 2. Direct Next.js YouTube Upload (uses GOOGLE_REFRESH_TOKEN + channel deduplication)
-    let accessToken: string | null = null;
-    let recentOnChannel: Awaited<ReturnType<typeof getRecentChannelVideos>> = [];
-    let youtubeError: string | null = null;
-
-    try {
-      accessToken = await getAccessToken();
-      recentOnChannel = await getRecentChannelVideos(accessToken);
-    } catch (ytAuthErr: any) {
-      youtubeError = ytAuthErr?.message || 'YouTube OAuth token unavailable';
-    }
-
-    // Channel-level IST day deduplication (survives Render cold starts / restarts)
-    if (accessToken && !forcedSlot) {
-      const publishedTodayCount = recentOnChannel.filter((v) => {
-        if (!v.publishedAt) return false;
-        const pubIst = getISTDate(new Date(v.publishedAt));
-        const pubKey = `${pubIst.getUTCFullYear()}-${String(pubIst.getUTCMonth() + 1).padStart(2, '0')}-${String(pubIst.getUTCDate()).padStart(2, '0')}`;
-        return pubKey === todayKey;
-      }).length;
-      if (publishedTodayCount >= slotNumber) {
-        uploadedToday.add(`${todayKey}-slot-${slotNumber}-done`);
-        return NextResponse.json({
-          success: true,
-          skipped: true,
-          reason: `Already uploaded ${publishedTodayCount} Short(s) today (${todayKey} IST) on @salviashu02 for Slot #${slotNumber}.`,
-        });
-      }
-    }
 
     let liveTrendTitle: string | null = null;
     if (accessToken) {
@@ -289,12 +292,26 @@ export async function GET(request: Request) {
       }
     }
 
-    if (!foundFresh && !forcedSlot) {
+    if (!foundFresh) {
+      let autonomousResult: any = null;
+      try {
+        const autoRes = await fetch(`${url.origin}/api/v1/autopilot/autonomous`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ region: 'IN' }),
+          signal: AbortSignal.timeout(25000),
+        });
+        if (autoRes.ok) {
+          autonomousResult = await autoRes.json().catch(() => null);
+        }
+      } catch {}
+
       uploadedToday.add(dedupeKey);
       return NextResponse.json({
         success: true,
         skipped: true,
-        reason: `All clips in Slot #${slotNumber} pool are already uploaded on @salviashu02.`,
+        reason: `All static pool clips are already uploaded on @salviashu02. Triggered fresh Agent-Reach trend ingest instead of duplicate upload.`,
+        autonomous_ingest: autonomousResult,
       });
     }
 
