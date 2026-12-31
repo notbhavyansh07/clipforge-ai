@@ -25,7 +25,6 @@ import {
 import { api } from '@/lib/api';
 import { AutopilotStatus, AutopilotSlot } from '@/lib/types';
 import AIModelHarnessModal from '@/components/AIModelHarnessModal';
-import TrendingClipDigest from '@/components/TrendingClipDigest';
 import InstagramManualPrepButton from '@/components/InstagramManualPrepButton';
 
 export default function AutoPilotPage() {
@@ -715,9 +714,6 @@ export default function AutoPilotPage() {
           </div>
         </div>
       )}
-
-      {/* Trending Clip Digest */}
-      <TrendingClipDigest compact />
 
       {/* Free Multi-Provider AI Harness Modal */}
       <AIModelHarnessModal
