@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   let backend: any = { status: 'unreachable' };
   try {
-    const res = await fetch(`${backendBaseUrl()}/api/v1/warmup`, { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(`${backendBaseUrl()}/health`, { signal: AbortSignal.timeout(6000) });
     if (res.ok) backend = await res.json();
   } catch {}
 

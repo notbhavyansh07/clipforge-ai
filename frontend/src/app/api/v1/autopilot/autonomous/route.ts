@@ -1,34 +1,10 @@
 import { NextResponse } from 'next/server';
 import { backendBaseUrl } from '@/lib/pipelineStore';
-import { getRecentChannelVideos, findMatchingChannelVideo } from '@/lib/youtubeDedup';
+import { getGoogleAccessToken, getRecentChannelVideos, findMatchingChannelVideo } from '@/lib/youtubeDedup';
 import { GET as discoverTrends } from '@/app/api/v1/trends/discover/route';
 import { POST as ingestUrl } from '@/app/api/v1/videos/ingest/url/route';
 
 export const dynamic = 'force-dynamic';
-
-async function getAccessToken(): Promise<string | null> {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const refreshToken = process.env.GOOGLE_REFRESH_TOKEN;
-  if (!clientId || !clientSecret || !refreshToken) return null;
-  try {
-    const res = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: clientId,
-        client_secret: clientSecret,
-        refresh_token: refreshToken,
-        grant_type: 'refresh_token',
-      }),
-      signal: AbortSignal.timeout(5000),
-    });
-    const data = await res.json();
-    return res.ok && data.access_token ? data.access_token : null;
-  } catch {
-    return null;
-  }
-}
 
 export async function POST(request: Request) {
   try {
@@ -43,7 +19,7 @@ export async function POST(request: Request) {
     const candidates: any[] = Array.isArray(trendData?.videos) ? trendData.videos : [];
 
     // 2. Fetch full channel upload history to guarantee ZERO duplicates
-    const token = await getAccessToken();
+    const token = await getGoogleAccessToken();
     const channelVideos = token ? await getRecentChannelVideos(token) : [];
 
     const freshCandidate = candidates.find((v) => {

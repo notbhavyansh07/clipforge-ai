@@ -1,37 +1,12 @@
 import { NextResponse } from 'next/server';
-import { getRecentChannelVideos } from '@/lib/youtubeDedup';
+import { getGoogleAccessToken, getRecentChannelVideos } from '@/lib/youtubeDedup';
 import { INITIAL_CLIPS } from '@/lib/seedData';
 import { recordPipelineDecision, getPipelineDecisions } from '@/lib/pipelineStore';
 
 export const dynamic = 'force-dynamic';
 
-async function getAccessToken(): Promise<string | null> {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const refreshToken = process.env.GOOGLE_REFRESH_TOKEN;
-  if (!clientId || !clientSecret || !refreshToken) return null;
-
-  try {
-    const res = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: clientId,
-        client_secret: clientSecret,
-        refresh_token: refreshToken,
-        grant_type: 'refresh_token',
-      }),
-      signal: AbortSignal.timeout(4000),
-    });
-    const data = await res.json();
-    return res.ok && data.access_token ? data.access_token : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function GET() {
-  const token = await getAccessToken();
+  const token = await getGoogleAccessToken(4000);
   let outliersCount = 15;
   let hits: Array<{ videoId: string; title: string; views: number; remakes: string[] }> = [];
   let lessons: string[] = [];
