@@ -10,8 +10,20 @@ interface ReelDirectorPlan {
   framing_mode: 'split_facecam' | 'fill_player_track';
   playback_rate: number;
   enable_punch_in_zoom: boolean;
+  pattern_interrupt_sec: number;
+  target_lufs: number;
   broll_keywords: string[];
   agent_pipeline: string;
+}
+
+/** Anti-AI-slop filter inspired by blader/humanizer + coreyhaines31/marketingskills. */
+function humanizeCopy(text: string): string {
+  return text
+    .replace(/\b(unleash|unlock|delve|tapestry|game-changer|mind-blowing|elevate|seamlessly|revolutionize)\b/gi, '')
+    .replace(/—+/g, ' - ')
+    .replace(/!{2,}/g, '!')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 function buildRuleBasedPlan(prompt: string, currentTitle: string, currentHook: string): ReelDirectorPlan {
@@ -36,22 +48,24 @@ function buildRuleBasedPlan(prompt: string, currentTitle: string, currentHook: s
       : 1.05;
   const split = !p.includes('full') && !p.includes('single');
 
-  const cleanBase = currentTitle.replace(/#Shorts/gi, '').trim();
-  const hook_text =
+  const cleanBase = humanizeCopy(currentTitle.replace(/#Shorts/gi, ''));
+  const rawHook =
     p.includes('question') || p.includes('curious')
-      ? `WAIT UNTIL YOU SEE HOW THIS ENDS... 🤯`
+      ? `WAIT UNTIL YOU SEE HOW THIS ENDS 🤯`
       : p.includes('shock') || p.includes('insane')
-      ? `NO WAY THIS ACTUALLY HAPPENED! 😱🔥`
-      : currentHook || `WATCH THE FIRST 3 SECONDS! ⚡🔥`;
+      ? `NO WAY THIS ACTUALLY HAPPENED 😱🔥`
+      : currentHook || `WATCH THE FIRST 3 SECONDS ⚡🔥`;
 
   return {
     title: cleanBase ? `${cleanBase} #Shorts`.slice(0, 95) : 'Viral Pro Reel Cut #Shorts',
-    hook_text,
+    hook_text: humanizeCopy(rawHook).slice(0, 60),
     caption_preset,
     color_preset,
     framing_mode: split ? 'split_facecam' : 'fill_player_track',
     playback_rate,
     enable_punch_in_zoom: !p.includes('static'),
+    pattern_interrupt_sec: playback_rate >= 1.15 ? 1.8 : 2.5,
+    target_lufs: -14,
     broll_keywords: prompt
       .split(/\s+/)
       .filter((w) => w.length > 3)

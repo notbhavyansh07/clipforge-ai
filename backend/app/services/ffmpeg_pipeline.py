@@ -91,9 +91,14 @@ class FFmpegPipelineService:
             filter_graph += f";[{out_label}]subtitles='{clean_ass_path}':fontsdir='temp'[v_final]"
             final_video_label = "v_final"
 
-        # Audio filter chain: EBU R128 normalization to -14 LUFS. Sound-effect
-        # mixing is intentionally omitted until a real SFX input is configured.
-        a_filter = "loudnorm=I=-14:LRA=7:tp=-1.5" if enable_audio_norm else None
+        # Audio filter chain: EBU R128 normalization to -14 LUFS + micro-fades (ffmpeg-skill)
+        # to eliminate clicks/pops at cut boundaries.
+        fade_out_start = max(0.2, duration - 0.1)
+        a_filter = (
+            f"afade=t=in:d=0.06,afade=t=out:st={fade_out_start:.2f}:d=0.1,loudnorm=I=-14:LRA=7:tp=-1.5"
+            if enable_audio_norm
+            else f"afade=t=in:d=0.06,afade=t=out:st={fade_out_start:.2f}:d=0.1"
+        )
 
         cmd = [
             bin_path,

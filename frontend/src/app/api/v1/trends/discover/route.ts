@@ -104,6 +104,26 @@ async function fetchGoogleTrendsRss(region: string): Promise<Array<{ topic: stri
   }
 }
 
+async function fetchHackerNewsTopics(): Promise<Array<{ topic: string; traffic: string; source: string }>> {
+  try {
+    const res = await fetch('https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=6', {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    return (json?.hits || [])
+      .filter((h: any) => Boolean(h?.title))
+      .map((h: any) => ({
+        topic: String(h.title).trim(),
+        traffic: `${Number(h.points || 100)}+ pts`,
+        source: 'hacker_news',
+      }));
+  } catch {
+    return [];
+  }
+}
+
 function extractYouTubeIdFromUrl(url: string): string | null {
   const m = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/);
   return m?.[1] || null;
@@ -292,10 +312,11 @@ export async function GET(request: Request) {
       youtubeApiActive = collected.length > 0;
     }
 
-    const [rssVideos, redditVideos, trendingTopics] = await Promise.all([
+    const [rssVideos, redditVideos, trendingTopics, hnTopics] = await Promise.all([
       collected.length < 12 ? fetchPublicYouTubeRss() : Promise.resolve([]),
       fetchRedditViralVideos(),
       fetchGoogleTrendsRss(region),
+      fetchHackerNewsTopics(),
     ]);
 
     collected.push(...rssVideos, ...redditVideos);
@@ -314,7 +335,9 @@ export async function GET(request: Request) {
       youtube_rss: rssVideos.length > 0,
       reddit_viral: redditVideos.length > 0,
       google_trends_rss: trendingTopics.length > 0,
+      hacker_news: hnTopics.length > 0,
     };
+    const mergedTopics = [...trendingTopics, ...hnTopics].slice(0, 14);
 
     if (videos.length > 0) {
       return NextResponse.json({
@@ -323,7 +346,7 @@ export async function GET(request: Request) {
         region,
         count: videos.length,
         sources_active,
-        trending_topics: trendingTopics,
+        trending_topics: mergedTopics,
         videos,
       });
     }
@@ -334,7 +357,7 @@ export async function GET(request: Request) {
       region,
       count: 0,
       sources_active,
-      trending_topics: trendingTopics,
+      trending_topics: mergedTopics,
       videos: [],
       message: 'Connect YouTube API credentials to fill the live 15–20 video trending queue.',
     });

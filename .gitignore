@@ -85,3 +85,5 @@ Thumbs.db
 # Local Manus workflow result payloads (not project source)
 .manus/mcp-results/
 .manus/update_social_scope.py
+
+repos_from_reels/
