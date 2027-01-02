@@ -2,6 +2,13 @@ import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
+interface SceneBeat {
+  time_range: string;
+  visual_action: string;
+  sfx_cue: string;
+  zoom_scale: number;
+}
+
 interface ReelDirectorPlan {
   title: string;
   hook_text: string;
@@ -13,6 +20,8 @@ interface ReelDirectorPlan {
   pattern_interrupt_sec: number;
   target_lufs: number;
   broll_keywords: string[];
+  scene_beats: SceneBeat[];
+  agent_personas: string[];
   agent_pipeline: string;
 }
 
@@ -70,7 +79,18 @@ function buildRuleBasedPlan(prompt: string, currentTitle: string, currentHook: s
       .split(/\s+/)
       .filter((w) => w.length > 3)
       .slice(0, 4),
-    agent_pipeline: 'multi-agent-local-director',
+    scene_beats: [
+      { time_range: '0.0s–2.5s', visual_action: '0-2s Hook Overlay + Punch-In Zoom 1.12x', sfx_cue: 'sub-drop + whoosh', zoom_scale: 1.12 },
+      { time_range: '2.5s–9.0s', visual_action: split ? 'Split Facecam + Fast-Cut Action' : 'Dynamic Player Track', sfx_cue: 'riser-subtle', zoom_scale: 1.04 },
+      { time_range: '9.0s–16.0s', visual_action: 'Peak Climax + Karaoke Bold Captions', sfx_cue: 'impact-hit', zoom_scale: 1.15 },
+      { time_range: '16.0s–21.0s', visual_action: 'Seamless Loop Payoff + Micro Audio Fade', sfx_cue: 'reverse-whoosh', zoom_scale: 1.0 },
+    ],
+    agent_personas: [
+      'Agency-Agents Short-Form Hook Strategist',
+      'OpenMontage Beat-by-Beat Pacing Editor',
+      'Humanizer Anti-Slop Copy Reviewer',
+    ],
+    agent_pipeline: 'openmontage-agency-director',
   };
 }
 

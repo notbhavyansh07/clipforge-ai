@@ -19,10 +19,18 @@ export interface StoredHistoryRow {
   uploaded_youtube_id?: string | null;
 }
 
+export interface DecisionMemoryRow {
+  key: string;
+  outcome: 'hit' | 'avoid';
+  note: string;
+  updatedAt: string;
+}
+
 interface PipelineState {
   uploadedToday: string[];
   uploadedClips: Record<string, StoredUpload>;
   history: StoredHistoryRow[];
+  decisionMemory?: DecisionMemoryRow[];
 }
 
 function statePath(): string {
@@ -87,6 +95,20 @@ export function appendHistory(row: StoredHistoryRow): void {
 
 export function historyTitles(): string[] {
   return loadPipelineState().history.map((h) => h.normalized_title).filter(Boolean);
+}
+
+/** Graft + Codebase-Memory inspired persistent architectural/hook decision log. */
+export function recordPipelineDecision(key: string, outcome: 'hit' | 'avoid', note: string): void {
+  const state = loadPipelineState();
+  const list = Array.isArray(state.decisionMemory) ? state.decisionMemory : [];
+  const filtered = list.filter((d) => d.key !== key);
+  filtered.unshift({ key, outcome, note, updatedAt: new Date().toISOString() });
+  state.decisionMemory = filtered.slice(0, 100);
+  savePipelineState(state);
+}
+
+export function getPipelineDecisions(): DecisionMemoryRow[] {
+  return loadPipelineState().decisionMemory || [];
 }
 
 export function backendBaseUrl(): string {

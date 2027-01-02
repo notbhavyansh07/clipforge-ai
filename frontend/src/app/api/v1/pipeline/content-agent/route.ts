@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getRecentChannelVideos } from '@/lib/youtubeDedup';
 import { INITIAL_CLIPS } from '@/lib/seedData';
+import { recordPipelineDecision, getPipelineDecisions } from '@/lib/pipelineStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,6 +74,7 @@ export async function GET() {
             const views = Number(item?.statistics?.viewCount || 0);
             const title = item?.snippet?.title || '';
             if (views >= 1000) {
+              recordPipelineDecision(`yt:${item.id}`, 'hit', `${views} views — replicate "${title.slice(0, 40)}"`);
               hits.push({
                 videoId: item.id,
                 title,
@@ -84,6 +86,7 @@ export async function GET() {
                 ],
               });
             } else if (views < 300) {
+              recordPipelineDecision(`yt:${item.id}`, 'avoid', `${views} views — sharpen 0-2s hook`);
               lessons.push(`Low initial velocity (${views} views) on "${title.slice(0, 42)}" — sharpen 0–2s hook & keep title <55 chars.`);
             }
           }
@@ -107,5 +110,6 @@ export async function GET() {
     hook_bank: hookBank.slice(0, 6),
     hits: hits.slice(0, 5),
     lessons: lessons.slice(0, 5),
+    decision_memory: getPipelineDecisions().slice(0, 12),
   });
 }
