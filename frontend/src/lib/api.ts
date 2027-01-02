@@ -895,6 +895,7 @@ export const api = {
       t
         .toLowerCase()
         .replace(/#shorts?/gi, '')
+        .replace(/\bishowspeed\b/g, 'speed')
         .replace(/[^a-z0-9\s]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
@@ -902,9 +903,22 @@ export const api = {
     const isAlreadyOnChannel = (clip: Clip) => {
       const target = normalizeTitle(clip.title || '');
       if (!target) return false;
-      return uploadedNormTitles.some(
-        (existing) => existing === target || (target.length > 12 && existing.includes(target))
-      );
+      const targetTokens = new Set(target.split(' ').filter((w) => w.length >= 3));
+      return uploadedNormTitles.some((rawExisting) => {
+        const existing = normalizeTitle(rawExisting);
+        if (existing === target || (target.length > 12 && existing.includes(target))) {
+          return true;
+        }
+        if (targetTokens.size >= 3) {
+          const existingTokens = new Set(existing.split(' ').filter((w) => w.length >= 3));
+          let overlap = 0;
+          targetTokens.forEach((t) => {
+            if (existingTokens.has(t)) overlap++;
+          });
+          if (overlap >= 3 || overlap / targetTokens.size >= 0.45) return true;
+        }
+        return false;
+      });
     };
 
     const { ist, todayISO, tomorrowISO, todayLabel, tomorrowLabel, istTime24 } = this._getISTParts();

@@ -40,6 +40,7 @@ export function normalizeVideoTitle(title: string): string {
   return title
     .toLowerCase()
     .replace(/#shorts?/gi, '')
+    .replace(/\bishowspeed\b/g, 'speed')
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -113,7 +114,7 @@ export function findMatchingChannelVideo(
         targetTokens.forEach((t) => {
           if (existingTokens.has(t)) overlap++;
         });
-        if (overlap / targetTokens.size >= 0.6) return true;
+        if (overlap >= 3 || overlap / targetTokens.size >= 0.45) return true;
       }
       return false;
     }) || null
